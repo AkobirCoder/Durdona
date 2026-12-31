@@ -3,17 +3,31 @@ import { createCanvas, releaseCanvas, type Context2D } from "./canvas";
 import { supportedPhrases } from "./glyphs";
 import {
   loadPhoto,
-  measureLevels,
+  releasePhoto,
   renderLayer,
   renderUnderlay,
   type Crop,
-  type Levels,
+  type Focus,
+  type Frame,
+  type Photo,
   type Tone,
 } from "./layers";
-import { buildLayout, type Layout } from "./layout";
+import { buildLayout, snapView, viewLayout, type Layout, type View } from "./layout";
 
 /** Xira ostki surat mayda tafsilotsiz, shuning uchun kichik o‘lchamda saqlanadi. */
 const UNDERLAY_SCALE = 0.4;
+/** Surish paytida chekkadan ko‘rinadigan butun portretning kichik nusxasi. */
+const HOME_SCALE = 0.5;
+export const MAX_ZOOM = 6;
+
+/** Nur ostidagi eng yaqin so‘z, canvasning CSS piksellarida. */
+export interface FocusWord {
+  text: string;
+  x: number;
+  y: number;
+  /** Shu joydagi suratning yorqinlashtirilgan rangi. */
+  colour: string;
+}
 
 interface EngineOptions {
   phrases: readonly string[];
@@ -21,6 +35,10 @@ interface EngineOptions {
   reducedMotion: boolean;
   /** Canvasdagi eng ko‘p piksellar soni. */
   maxPixels: number;
+  onFocus?: (word: FocusWord | null) => void;
+  /** Nur har siljiganda, CSS piksellarda. */
+  onBrush?: (x: number, y: number) => void;
+  onZoom?: (zoom: number) => void;
 }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -38,9 +56,18 @@ export class PortraitEngine {
   private readonly options: EngineOptions;
   private readonly phrases: string[];
 
-  private photo?: HTMLCanvasElement;
-  private levels: Levels = { low: 0, high: 1 };
+  private photo?: Photo;
+  private palette?: ImageData;
+  private loadCount = 0;
+  /** Butun portretning joylashuvi va hozir ekranda ko‘rinayotgan qismi. */
+  private full?: Layout;
   private layout?: Layout;
+  private view: View = { zoom: 1, x: 0, y: 0 };
+  /** Qatlamlar qaysi ko‘rinish uchun chizilgan; surish paytida `view` undan oldinda yuradi. */
+  private drawnView: View = this.view;
+  private moving = false;
+  private commitTimer = 0;
+  private home?: Record<Tone, HTMLCanvasElement>;
   private layers?: Record<Tone, HTMLCanvasElement>;
   private underlays?: Record<Tone, HTMLCanvasElement>;
   private base?: { canvas: HTMLCanvasElement; ctx: Context2D };
@@ -64,6 +91,10 @@ export class PortraitEngine {
   private brush = { x: 0, y: 0, on: false };
   private demoStart = -1;
   private userTouched = false;
+  private auto = false;
+  private autoTime = 0;
+  private userUntil = 0;
+  private focus = -1;
 
   private frame = 0;
   private lastTime = 0;
@@ -82,14 +113,29 @@ export class PortraitEngine {
     return this.phrases.length;
   }
 
-  async load(src: string, crop: Crop) {
-    const photo = await loadPhoto(src, crop);
-    if (this.destroyed) {
-      releaseCanvas(photo);
-      return;
+  get zoom() {
+    return this.view.zoom;
+  }
+
+  /** Suratni yuklaydi; keyingi `resize` portretni undan qayta yig‘adi. */
+  async load(src: string, crop: Crop, focus?: Focus) {
+    const turn = ++this.loadCount;
+    const photo = await loadPhoto(src, crop, focus);
+    if (this.destroyed || turn !== this.loadCount) {
+      releasePhoto(photo);
+      return false;
     }
+    releasePhoto(this.photo);
     this.photo = photo;
-    this.levels = measureLevels(photo);
+    const small = createCanvas(48, Math.max(1, (48 * photo.height) / photo.width), true);
+    small.ctx.drawImage(photo.colour, 0, 0, small.canvas.width, small.canvas.height);
+    this.palette = small.ctx.getImageData(0, 0, small.canvas.width, small.canvas.height);
+    releaseCanvas(small.canvas);
+    this.full = undefined;
+    this.revealed = false;
+    this.demoStart = -1;
+    this.setFocus(-1);
+    return true;
   }
 
   /** Portretni berilgan joyga sig‘diradi va so‘zlarni yangi o‘lchamga qayta teradi. */
@@ -104,7 +150,7 @@ export class PortraitEngine {
     const ratio = Math.min(Math.max(2, Math.min(devicePixelRatio, 2.5)), limit);
     const width = Math.round(cssWidth * ratio);
     const height = Math.round(cssHeight * ratio);
-    if (this.layout?.width === width && this.layout.height === height) return;
+    if (this.full?.width === width && this.full.height === height) return;
 
     const { canvas } = this.ctx;
     this.pixelRatio = ratio;
@@ -115,7 +161,7 @@ export class PortraitEngine {
 
     const cssLine = Math.min(9.5, Math.max(6, cssWidth / 68));
     const lineHeight = Math.max(6, Math.round(cssLine * ratio));
-    this.layout = buildLayout(
+    this.full = buildLayout(
       this.ctx,
       width,
       height,
@@ -124,17 +170,111 @@ export class PortraitEngine {
       this.options.accents,
     );
 
+    this.cancelMove();
+    this.view = { zoom: 1, x: 0, y: 0 };
+    this.buildView();
+    this.buildHome();
+    this.options.onZoom?.(1);
+  }
+
+  private get photoFrame(): Frame {
+    const { width, height } = this.full!;
+    const { zoom, x, y } = this.view;
+    return { x: -x * zoom, y: -y * zoom, width: width * zoom, height: height * zoom };
+  }
+
+  /** Ko‘rinayotgan qismni to‘liq tiniqlikda chizadi. */
+  private buildView() {
+    const { full, photo } = this;
+    if (!full || !photo) return;
+    this.view = snapView(full, this.view);
+    this.drawnView = this.view;
+    const layout = viewLayout(full, this.view);
+    const frame = this.photoFrame;
+    this.layout = layout;
     this.releaseLayers();
     this.layers = {
-      mono: renderLayer(this.layout, photo, this.levels, "mono"),
-      colour: renderLayer(this.layout, photo, this.levels, "colour"),
+      mono: renderLayer(layout, photo, "mono", frame),
+      colour: renderLayer(layout, photo, "colour", frame),
     };
     this.underlays = {
-      mono: renderUnderlay(this.layout, photo, this.levels, "mono", UNDERLAY_SCALE),
-      colour: renderUnderlay(this.layout, photo, this.levels, "colour", UNDERLAY_SCALE),
+      mono: renderUnderlay(layout, photo, "mono", frame, UNDERLAY_SCALE),
+      colour: renderUnderlay(layout, photo, "colour", frame, UNDERLAY_SCALE),
     };
-    this.base = createCanvas(width, height);
+    this.base = createCanvas(layout.width, layout.height);
     this.resetWords();
+  }
+
+  private buildHome() {
+    const { full, layers, underlays } = this;
+    if (!full || !layers || !underlays) return;
+    const compose = (tone: Tone) => {
+      const { canvas, ctx } = createCanvas(full.width * HOME_SCALE, full.height * HOME_SCALE);
+      ctx.drawImage(underlays[tone], 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(layers[tone], 0, 0, canvas.width, canvas.height);
+      return canvas;
+    };
+    releaseCanvas(this.home?.mono);
+    releaseCanvas(this.home?.colour);
+    this.home = { mono: compose("mono"), colour: compose("colour") };
+  }
+
+  /** Berilgan nuqtani joyida ushlab yaqinlashtiradi (CSS piksellar). */
+  zoomAt(x: number, y: number, factor: number) {
+    const { zoom } = this.view;
+    const next = Math.min(MAX_ZOOM, Math.max(1, zoom * factor));
+    const px = x * this.pixelRatio;
+    const py = y * this.pixelRatio;
+    this.moveView({
+      zoom: next,
+      x: this.view.x + px / zoom - px / next,
+      y: this.view.y + py / zoom - py / next,
+    });
+  }
+
+  panBy(dx: number, dy: number) {
+    const { zoom, x, y } = this.view;
+    if (zoom === 1) return;
+    const step = this.pixelRatio / zoom;
+    this.moveView({ zoom, x: x - dx * step, y: y - dy * step });
+  }
+
+  resetView() {
+    this.moveView({ zoom: 1, x: 0, y: 0 });
+  }
+
+  /** Harakat paytida tayyor qatlamlar suriladi, to‘xtagach yangisi tiniq chiziladi. */
+  private moveView(view: View) {
+    const { full, base, home, ctx, drawnView } = this;
+    if (!full || !base || !home || !this.revealed) return;
+    const { width, height } = full;
+    const clamp = (offset: number, size: number) =>
+      Math.min(size - size / view.zoom, Math.max(0, offset));
+    this.view = { zoom: view.zoom, x: clamp(view.x, width), y: clamp(view.y, height) };
+    this.moving = true;
+    this.setFocus(-1);
+    this.options.onZoom?.(view.zoom);
+
+    const { zoom, x, y } = this.view;
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(home[this.mode], -x * zoom, -y * zoom, width * zoom, height * zoom);
+    if (this.appear.every((value) => value === 1)) {
+      const scale = zoom / drawnView.zoom;
+      const area = [(drawnView.x - x) * zoom, (drawnView.y - y) * zoom, width * scale, height * scale] as const;
+      ctx.clearRect(...area);
+      ctx.drawImage(base.canvas, ...area);
+    }
+    clearTimeout(this.commitTimer);
+    this.commitTimer = window.setTimeout(() => {
+      this.moving = false;
+      this.buildView();
+      if (this.brush.on || this.auto) this.start();
+    }, 180);
+  }
+
+  private cancelMove() {
+    clearTimeout(this.commitTimer);
+    this.moving = false;
   }
 
   private resetWords() {
@@ -151,6 +291,7 @@ export class PortraitEngine {
     this.isActive = new Uint8Array(count);
     this.active = [];
     this.dirty = null;
+    this.setFocus(-1);
     this.ctx.clearRect(0, 0, layout.width, layout.height);
     if (this.revealed) {
       base.ctx.drawImage(underlays[this.mode], 0, 0, layout.width, layout.height);
@@ -165,7 +306,7 @@ export class PortraitEngine {
     this.revealed = true;
     this.scheduleWave(this.options.reducedMotion ? 0 : 1.5);
     this.wakeAll();
-    if (!this.options.reducedMotion) this.demoStart = this.clock + 3;
+    if (!this.options.reducedMotion && !this.userTouched) this.demoStart = this.clock + 3;
   }
 
   /** Butun portretni markazdan chetga to‘lqin bo‘lib ranglaydi yoki oq-qoraga qaytaradi. */
@@ -208,8 +349,23 @@ export class PortraitEngine {
   /** Cho‘tka o‘rni, canvasning CSS piksellarida. */
   setBrush(x: number, y: number) {
     this.userTouched = true;
-    this.brush = { x: x * this.pixelRatio, y: y * this.pixelRatio, on: true };
+    this.userUntil = this.clock + 2;
+    this.moveBrush(x * this.pixelRatio, y * this.pixelRatio);
     this.start();
+  }
+
+  private moveBrush(x: number, y: number) {
+    this.brush = { x, y, on: true };
+    if (!this.moving && this.revealed) this.options.onBrush?.(x / this.pixelRatio, y / this.pixelRatio);
+  }
+
+  /** "Sehrli ko‘rish": nur portret bo‘ylab o‘zi kezadi, foydalanuvchi tegsa bir oz kutadi. */
+  setAuto(auto: boolean) {
+    this.auto = auto;
+    this.demoStart = -1;
+    this.userUntil = 0;
+    if (auto) this.start();
+    else this.brush.on = false;
   }
 
   releaseBrush() {
@@ -219,7 +375,7 @@ export class PortraitEngine {
   setPaused(paused: boolean) {
     this.paused = paused;
     if (paused) this.stop();
-    else if (this.active.length > 0 || this.demoStart >= 0) this.start();
+    else if (this.active.length > 0 || this.demoStart >= 0 || this.auto) this.start();
   }
 
   private start() {
@@ -239,14 +395,28 @@ export class PortraitEngine {
     this.lastTime = now;
     this.clock += dt;
 
-    this.runDemo();
-    this.heatUnderBrush();
-    this.updateAndDraw(dt);
+    if (this.auto) this.runAuto(dt);
+    else this.runDemo();
+    if (!this.moving) {
+      this.heatUnderBrush();
+      this.updateAndDraw(dt);
+    }
 
-    if (this.active.length > 0 || this.brush.on || this.demoStart >= 0) {
+    if (this.active.length > 0 || this.brush.on || this.demoStart >= 0 || this.auto) {
       this.frame = requestAnimationFrame(this.tick);
     }
   };
+
+  private runAuto(dt: number) {
+    const { layout } = this;
+    if (!layout || this.moving || this.clock < this.userUntil) return;
+    this.autoTime += dt * (this.options.reducedMotion ? 0.35 : 1);
+    const t = this.autoTime;
+    this.moveBrush(
+      layout.width * (0.5 + 0.3 * Math.sin(t * 0.83) + 0.06 * Math.sin(t * 2.1)),
+      layout.height * (0.48 - 0.32 * Math.cos(t * 0.47) + 0.05 * Math.sin(t * 1.7)),
+    );
+  }
 
   /** Yig‘ilgach cho‘tka bir marta o‘zi yurib, nima qilish mumkinligini ko‘rsatadi. */
   private runDemo() {
@@ -263,32 +433,41 @@ export class PortraitEngine {
       this.brush.on = false;
       return;
     }
-    this.brush = {
-      x: layout.width * (0.5 + 0.3 * Math.sin(t * Math.PI * 3)),
-      y: layout.height * (0.16 + 0.6 * t),
-      on: true,
-    };
+    this.moveBrush(
+      layout.width * (0.5 + 0.3 * Math.sin(t * Math.PI * 3)),
+      layout.height * (0.16 + 0.6 * t),
+    );
   }
 
   private heatUnderBrush() {
     const { layout, brush, target } = this;
     for (const i of this.active) target[i] = 0;
-    if (!brush.on || !layout || !this.revealed) return;
+    if (!brush.on || !layout || !this.revealed) {
+      this.setFocus(-1);
+      return;
+    }
 
     const radius = Math.max(44 * this.pixelRatio, layout.width * 0.15);
     const reach = radius * 1.9;
-    const first = Math.max(0, Math.floor((brush.y - reach) / layout.lineHeight));
+    const first = Math.max(0, Math.floor((brush.y - reach - layout.top) / layout.lineHeight));
     const last = Math.min(
       layout.rowStart.length - 2,
-      Math.floor((brush.y + reach) / layout.lineHeight),
+      Math.floor((brush.y + reach - layout.top) / layout.lineHeight),
     );
+    let closest = -1;
+    let least = Infinity;
     for (let row = first; row <= last; row++) {
       for (let i = layout.rowStart[row]; i < layout.rowStart[row + 1]; i++) {
         const word = layout.words[i];
         // So‘zning cho‘tkaga eng yaqin nuqtasi va markazi o‘rtasidagi masofa.
         const nearest = Math.min(word.x + word.w, Math.max(word.x, brush.x));
         const dx = ((nearest + word.x + word.w / 2) / 2 - brush.x) / radius;
-        const dy = (word.y + layout.lineHeight / 2 - brush.y) / radius;
+        const dy = (word.textY + layout.lineHeight / 2 - brush.y) / radius;
+        const gap = Math.hypot(nearest - brush.x, word.textY + layout.lineHeight / 2 - brush.y);
+        if (gap < least) {
+          least = gap;
+          closest = i;
+        }
         const strength = Math.exp(-(dx * dx + dy * dy));
         if (strength > 0.03) {
           target[i] = strength;
@@ -296,6 +475,40 @@ export class PortraitEngine {
         }
       }
     }
+    // Yozuv juda tez almashib turmasin: qo‘shni so‘zga aniq o‘tilgandagina yangilanadi.
+    this.setFocus(least < layout.lineHeight * 2 ? closest : -1);
+  }
+
+  private setFocus(index: number) {
+    if (index === this.focus) return;
+    this.focus = index;
+    const word = this.layout?.words[index];
+    if (!word) {
+      this.options.onFocus?.(null);
+      return;
+    }
+    const x = word.x + word.w / 2;
+    const y = word.y + word.h / 2;
+    this.options.onFocus?.({
+      text: word.text,
+      x: x / this.pixelRatio,
+      y: y / this.pixelRatio,
+      colour: this.colourAt(x, y),
+    });
+  }
+
+  private colourAt(x: number, y: number) {
+    const { palette } = this;
+    if (!palette) return "#ffe2a8";
+    const { x: left, y: top, width, height } = this.photoFrame;
+    const column = Math.min(palette.width - 1, Math.max(0, Math.floor(((x - left) / width) * palette.width)));
+    const row = Math.min(palette.height - 1, Math.max(0, Math.floor(((y - top) / height) * palette.height)));
+    const at = (row * palette.width + column) * 4;
+    const rgb = Array.from(palette.data.slice(at, at + 3));
+    // Qorong‘i joydagi so‘z ham o‘qilishi uchun rang ohangi saqlanib yoritiladi.
+    const gain = 235 / Math.max(24, ...rgb);
+    const mix = rgb.map((v) => Math.round(Math.min(255, v * gain) * 0.82 + 255 * 0.18));
+    return `rgb(${mix.join(" ")})`;
   }
 
   private updateAndDraw(dt: number) {
@@ -339,7 +552,7 @@ export class PortraitEngine {
         const phase = this.clock * 2.1 + this.seed[i];
         dx = Math.cos(phase * 0.8) * 1.6 * unit * lift;
         dy = (-4.5 + Math.sin(phase) * 2.2) * unit * lift;
-        grow = 1 + 0.16 * lift;
+        grow = 1 + (i === this.focus ? 0.5 : 0.32) * lift;
         if (this.appear[i] < 1) {
           const away = 1 - easeOut(this.appear[i]);
           dx += Math.cos(this.seed[i]) * width * 0.45 * away;
@@ -384,11 +597,11 @@ export class PortraitEngine {
     // 3. Harakatdagi so‘zlarni o‘z joyidan ko‘tarib chizish
     for (const i of this.active) {
       const word = layout.words[i];
-      ctx.clearRect(word.x, word.y, word.w, lineHeight);
+      ctx.clearRect(word.x, word.y, word.w, word.h);
       // Ostki surat joyida qoladi, faqat harflar uchadi; so‘z yetib kelganda u ham yorishadi.
       const settledness = clamp01(this.appear[i] * 2 - 1);
       if (settledness <= 0) continue;
-      const h = Math.min(lineHeight, height - word.y);
+      const { h } = word;
       const colour = clamp01(Math.max(this.tone[i], this.heat[i] * 1.5));
       if (colour < 1) {
         ctx.globalAlpha = settledness * (1 - colour);
@@ -399,11 +612,11 @@ export class PortraitEngine {
         drawUnderlay(ctx, underlays.colour, word, h);
       }
     }
-    this.active.forEach((i, k) => {
+    const drawWord = (i: number, k: number) => {
       const alpha = clamp01(this.appear[i] * 1.6);
       if (alpha <= 0) return;
       const word = layout.words[i];
-      const h = Math.min(lineHeight, height - word.y);
+      const { h } = word;
       const grow = moves[k * 3 + 2];
       const dw = word.w * grow;
       const dh = h * grow;
@@ -418,7 +631,14 @@ export class PortraitEngine {
         ctx.globalAlpha = alpha * colour;
         ctx.drawImage(layers.colour, word.x, word.y, word.w, h, px, py, dw, dh);
       }
+    };
+    // Eng yaqin so‘z hammasining ustida turadi.
+    let onTop = -1;
+    this.active.forEach((i, k) => {
+      if (i === this.focus) onTop = k;
+      else drawWord(i, k);
     });
+    if (onTop >= 0) drawWord(this.focus, onTop);
     ctx.globalAlpha = 1;
 
     // 4. To‘xtagan so‘zlarni tinch qatlamga qaytarish
@@ -426,7 +646,7 @@ export class PortraitEngine {
       const layer = layers[this.mode];
       for (const i of settled) {
         const word = layout.words[i];
-        const h = Math.min(lineHeight, height - word.y);
+        const { h } = word;
         base.ctx.clearRect(word.x, word.y, word.w, h);
         drawUnderlay(base.ctx, underlays[this.mode], word, h);
         base.ctx.drawImage(layer, word.x, word.y, word.w, h, word.x, word.y, word.w, h);
@@ -439,13 +659,14 @@ export class PortraitEngine {
 
   /** Portretning yuqori sifatli PNG nusxasi, pastida kichik yozuv bilan. */
   async exportPng(caption: string, captionFont: string): Promise<Blob> {
-    const { layout, photo } = this;
+    const { full: layout, photo } = this;
     if (!layout || !photo) throw new Error("Portret hali tayyor emas");
+    const frame = { x: 0, y: 0, width: layout.width, height: layout.height };
     const scale = Math.min(
       2800 / Math.max(layout.width, layout.height),
       Math.sqrt(7_000_000 / (layout.width * layout.height)),
     );
-    const layer = renderLayer(layout, photo, this.levels, this.mode, scale);
+    const layer = renderLayer(layout, photo, this.mode, frame, scale);
     const margin = Math.round(layer.width * 0.07);
     const footer = Math.round(layer.width * 0.13);
     const { canvas, ctx } = createCanvas(
@@ -453,9 +674,9 @@ export class PortraitEngine {
       layer.height + margin + footer,
     );
 
-    ctx.fillStyle = "#090412";
+    ctx.fillStyle = "#060b20";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const underlay = renderUnderlay(layout, photo, this.levels, this.mode, scale);
+    const underlay = renderUnderlay(layout, photo, this.mode, frame, scale);
     ctx.drawImage(underlay, margin, margin);
     releaseCanvas(underlay);
     ctx.drawImage(layer, margin, margin);
@@ -493,8 +714,11 @@ export class PortraitEngine {
   destroy() {
     this.destroyed = true;
     this.stop();
+    this.cancelMove();
     this.releaseLayers();
-    releaseCanvas(this.photo);
+    releaseCanvas(this.home?.mono);
+    releaseCanvas(this.home?.colour);
+    releasePhoto(this.photo);
     this.photo = undefined;
   }
 }

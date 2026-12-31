@@ -1,78 +1,87 @@
 /**
- * Saytdagi barcha shaxsiy matnlar shu yerda.
- * Ism, kirish so‘zlari yoki tabrikni o‘zgartirish uchun faqat shu faylni tahrirlang.
+ * Saytdagi hamma matn va sozlamalar shu yerda.
+ * Ism, maktub yoki tugma yozuvini o‘zgartirish uchun faqat shu faylni tahrirlang.
+ * Portretdagi tillar ro‘yxati alohida: config/greetings.ts
  */
 export const site = {
   name: "Durdona",
-  year: "2027",
+  /** Oltin harflar bilan yoziladigan asosiy ibora (qatorlarga bo‘lingan). */
+  phrase: ["Yangi yiling bilan,", "Durdona!"],
 
-  /** public papkasidagi rasm. Yangi rasmni shu nom bilan almashtiring. */
-  photo: "/durdona.jpg",
-  /**
-   * Rasmning portretda ko‘rinadigan qismi (0 dan 1 gacha ulushlarda).
-   * Butun rasm kerak bo‘lsa: { x: 0, y: 0, width: 1, height: 1 }
-   */
-  photoCrop: { x: 0.05, y: 0.03, width: 0.9, height: 0.76 },
+  pageTitle: "Yangi yiling bilan, Durdona!",
+  pageDescription: "Durdona uchun yulduzlardan yasalgan Yangi yil tabrigi",
 
-  pageTitle: "Durdona · 2027",
-  pageDescription: "Durdona uchun so‘zlardan to‘qilgan portret.",
+  /** Portret surati: public papkasidagi fayl. */
+  photo: "/durdona-2027.jpg",
+  /** Suratning ko‘rinadigan qismi (0–1 oralig‘ida). */
+  photoCrop: { x: 0.04, y: 0.1, width: 0.9, height: 0.66 },
+  /** Kesilgan suratda yuz atrofidagi yorug‘ qism: undan tashqarisi tunga singib ketadi. */
+  photoFocus: { x: 0.48, y: 0.52, radiusX: 0.46, radiusY: 0.56, softness: 0.42 },
+
+  music: {
+    /** Birinchisi ochilmasa, keyingisi sinab ko‘riladi. */
+    sources: ["/audio/snowfall.ogg", "/audio/snowfall.mp3"],
+    /** Ovoz balandligi: 0 dan 1 gacha. */
+    volume: 0.5,
+  },
 
   intro: {
-    lines: [
-      "Durdona…",
-      "Senga “sevaman” deb minglab marta yozdim…",
-      "…va har bir so‘z senga aylandi.",
-    ],
-    /** Har bir qator ekranda turadigan vaqt, millisekundda. */
-    lineDurations: [2600, 3500, 3600],
+    /** Kirishdagi tabrik so‘zlari. */
+    lines: ["Durdona…", "Qor parchalari orasida sen uchun bir bayram yashiringan…"],
     skip: "O‘tkazib yuborish",
   },
 
   portrait: {
-    /** {count} o‘rniga portretda ishlatilgan tillar soni qo‘yiladi. */
-    subtitle: "{count} tilda bitta gap: seni sevaman",
-    hintMouse: "Sichqonchani portret ustida yuriting: so‘zlar uyg‘onadi",
-    hintTouch: "Barmog‘ingizni portret ustida yuriting: so‘zlar uyg‘onadi",
-    loading: "So‘zlar yig‘ilmoqda…",
-    photoError: "Rasm ochilmadi. public/durdona.jpg faylini tekshiring.",
-    alt: "Durdonaning turli tillardagi “seni sevaman” so‘zlaridan yig‘ilgan portreti",
+    subtitle: "{count} ta tilda bitta tilak: yangi yiling bilan",
+    hintMouse: "Sichqonchani portret ustida yurgizing, g‘ildirak bilan yaqinlashtiring",
+    hintTouch: "Barmog‘ingizni portret ustida yurgizing, ikki barmoq bilan yaqinlashtiring",
+    loading: "Portret so‘zlardan terilmoqda…",
+    photoError: "Suratni ochib bo‘lmadi. JPG yoki PNG surat tanlab ko‘ring.",
+    alt: "Durdonaning turli tillardagi Yangi yil tabriklaridan terilgan portreti",
+    languageSuffix: "tili",
+    zoomIn: "Yaqinlashtirish",
+    zoomOut: "Uzoqlashtirish",
+    zoomReset: "Asl o‘lcham",
   },
 
   buttons: {
     colour: "Ranglash",
     mono: "Oq-qora",
+    magic: "Sehrli ko‘rish",
+    magicStop: "To‘xtatish",
+    pickPhoto: "Surat tanlash",
+    originalPhoto: "Asl surat",
     save: "Saqlash",
     saving: "Tayyorlanmoqda…",
     saved: "Tayyor",
     saveError: "Saqlanmadi, qayta urinib ko‘ring",
-    finale: "Yangi yil tilagi",
+    letter: "Qirollik maktubi",
     back: "Portretga qaytish",
+    musicOn: "Musiqani yoqish",
+    musicOff: "Musiqani o‘chirish",
+    play: "Harakatni davom ettirish",
+    pause: "Harakatni to‘xtatish",
+    replay: "Boshidan ko‘rish",
   },
 
-  finale: {
-    title: "Yangi yiling muborak, Durdona!",
-    lines: [
-      "2027-yil senga sog‘liq, quvonch va eng go‘zal orzularingni olib kelsin.",
-      "Bu yilning ham har kunida seni sevaman.",
+  letter: {
+    address: "Durdona uchun",
+    open: "Maktubni ochish",
+    hint: "Oltin muhrni bosing",
+    /** Muhrdagi harf. */
+    seal: "D",
+    /** Maktub matni: har bir qator alohida xatboshi. */
+    paragraphs: [
+      "Salom Durdona!",
+      "Yangi yil arafasida osmondagi eng yorug‘ yulduzdan bitta tilak so‘radim: sen doim baxtli bo‘l.",
+      "Kulging qor parchalaridek beg‘ubor, yo‘ling yulduzlardek yorug‘ bo‘lsin. 2027-yil senga sog‘liq, quvonch va eng go‘zal orzularing ijobatini olib kelsin.",
+      "Yangi yiling bilan, Durdona!",
+      "Seni sevaman.",
     ],
   },
 
   png: {
-    fileName: "durdona-2027.png",
-    caption: "Durdona · 2027",
+    fileName: "durdona-yangi-yil-2027.png",
+    caption: "Yangi yiling bilan, Durdona!",
   },
-
-  /** Kirishda va fonda uchib yuradigan so‘zlar. */
-  flyingWords: [
-    "sevaman",
-    "Durdonam",
-    "Je t’aime",
-    "Ti amo",
-    "사랑해",
-    "愛してる",
-    "Seni sevaman",
-    "أحبك",
-    "Te quiero",
-    "Люблю",
-  ],
 } as const;

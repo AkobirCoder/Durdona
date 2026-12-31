@@ -9,10 +9,13 @@ export interface Word {
   text: string;
   /** Matn boshlanadigan joy, manfiy bo‘lishi mumkin (chekkada kesilgan so‘z). */
   textX: number;
+  /** So‘z qatorining tepasi, u ham manfiy bo‘lishi mumkin. */
+  textY: number;
   /** So‘zning canvas ichidagi katagi, butun piksellarda. */
   x: number;
   y: number;
   w: number;
+  h: number;
 }
 
 export interface Layout {
@@ -20,10 +23,22 @@ export interface Layout {
   height: number;
   lineHeight: number;
   fontSize: number;
+  /** Birinchi qatorning tepasi: yaqinlashtirilganda 0 dan kichik bo‘lishi mumkin. */
+  top: number;
   words: Word[];
   /** Har bir qatorning birinchi so‘zi indeksi, oxirida jami so‘zlar soni. */
   rowStart: number[];
 }
+
+/** Ko‘rinayotgan qism: `x`, `y` butun portret piksellarida, `zoom` necha marta kattaligi. */
+export interface View {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+/** Arab yoki ibroniy yozuvidagi undov belgisi ham o‘z tomonida turadi. */
+export const isolate = (text: string) => `\u2068${text}\u2069`;
 
 interface Accent {
   readonly text: string;
@@ -75,15 +90,61 @@ export function buildLayout(
       const text = picker.next();
       let measured = widths.get(text);
       if (measured === undefined) {
-        measured = Math.ceil(ctx.measureText(text).width);
+        measured = Math.ceil(ctx.measureText(isolate(text)).width);
         widths.set(text, measured);
       }
       const x = Math.max(0, cursor);
       const right = Math.min(width, cursor + measured + 1);
-      if (right > x) words.push({ text, textX: cursor, x, y, w: right - x });
+      if (right > x) {
+        words.push({ text, textX: cursor, textY: y, x, y, w: right - x, h: Math.min(lineHeight, height - y) });
+      }
       cursor += measured + gap;
     }
   }
   rowStart.push(words.length);
-  return { width, height, lineHeight, fontSize, words, rowStart };
+  return { width, height, lineHeight, fontSize, top: 0, words, rowStart };
+}
+
+/** Qatorlar va kataklar butun pikselga tushadigan eng yaqin ko‘rinish. */
+export function snapView(full: Layout, view: View): View {
+  const zoom = Math.max(1, Math.round(full.lineHeight * view.zoom) / full.lineHeight);
+  const snap = (offset: number, size: number) =>
+    Math.round(Math.min(size - size / zoom, Math.max(0, offset)) * zoom) / zoom;
+  return { zoom, x: snap(view.x, full.width), y: snap(view.y, full.height) };
+}
+
+/** Yaqinlashtirilgan portretda ko‘rinadigan so‘zlar, canvas piksellarida. */
+export function viewLayout(full: Layout, view: View): Layout {
+  if (view.zoom === 1) return full;
+  const { zoom } = view;
+  const { width, height } = full;
+  const lineHeight = Math.round(full.lineHeight * zoom);
+  const offsetY = Math.round(view.y * zoom);
+  const first = Math.floor(offsetY / lineHeight);
+  const words: Word[] = [];
+  const rowStart: number[] = [];
+  for (let row = first; row < full.rowStart.length - 1; row++) {
+    const textY = row * lineHeight - offsetY;
+    if (textY >= height) break;
+    rowStart.push(words.length);
+    const y = Math.max(0, textY);
+    const h = Math.min(height, textY + lineHeight) - y;
+    for (let i = full.rowStart[row]; i < full.rowStart[row + 1]; i++) {
+      const word = full.words[i];
+      const x = Math.max(0, Math.round((word.x - view.x) * zoom));
+      const right = Math.min(width, Math.round((word.x + word.w - view.x) * zoom));
+      if (right <= x) continue;
+      words.push({ text: word.text, textX: (word.textX - view.x) * zoom, textY, x, y, w: right - x, h });
+    }
+  }
+  rowStart.push(words.length);
+  return {
+    width,
+    height,
+    lineHeight,
+    fontSize: full.fontSize * zoom,
+    top: first * lineHeight - offsetY,
+    words,
+    rowStart,
+  };
 }

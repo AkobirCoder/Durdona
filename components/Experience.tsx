@@ -3,60 +3,122 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { site } from "@/config/durdona";
+import { endIntro, hold, resetIntro, startIntro, type Phase } from "@/lib/director";
+import { armMusic } from "@/lib/music";
 import type { Tone } from "@/lib/portrait/layers";
 import { saveImage } from "@/lib/saveImage";
 import { trackPointer } from "@/lib/sceneInput";
 import { useCapabilities } from "@/lib/useCapabilities";
+import { AnimationControls } from "./AnimationControls";
 import { Controls } from "./Controls";
-import { Finale } from "./Finale";
-import { Intro } from "./Intro";
-import { PortraitCanvas, type PortraitHandle } from "./PortraitCanvas";
+import { LoveLetterPortrait, type PortraitHandle } from "./LoveLetterPortrait";
+import { NewYearIntro } from "./NewYearIntro";
+import { RoyalLetter } from "./RoyalLetter";
 import { SceneBoundary } from "./SceneBoundary";
+import { SparkLayer } from "./SparkLayer";
 
-const Scene = dynamic(() => import("./scene/Scene"), { ssr: false });
+const WinterScene = dynamic(() => import("./scene/WinterScene"), { ssr: false });
 
-export type Phase = "intro" | "portrait" | "finale";
+/** Sahna shu vaqtda ham chizilmasa, kirish uni kutmasdan boshlanadi. */
+const SCENE_WAIT = 2500;
 
 export function Experience() {
   const capabilities = useCapabilities();
   const [phase, setPhase] = useState<Phase>("intro");
   const [tone, setTone] = useState<Tone>("mono");
+  const [magic, setMagic] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [ownPhoto, setOwnPhoto] = useState(false);
   const [phraseCount, setPhraseCount] = useState(0);
   const [touched, setTouched] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
   const portraitRef = useRef<PortraitHandle>(null);
 
-  useEffect(() => trackPointer(), []);
+  const hasScene = capabilities.webgl && !sceneFailed;
 
-  const showPortrait = useCallback(() => setPhase("portrait"), []);
+  useEffect(() => trackPointer(), []);
+  useEffect(() => armMusic(), []);
+
+  // Boshqa oynaga o‘tilganda film to‘xtab turadi.
+  useEffect(() => {
+    const watch = () => hold("hidden", document.hidden);
+    watch();
+    document.addEventListener("visibilitychange", watch);
+    return () => {
+      document.removeEventListener("visibilitychange", watch);
+      hold("hidden", false);
+    };
+  }, []);
+
+  useEffect(() => {
+    hold("user", paused);
+    return () => hold("user", false);
+  }, [paused]);
+
+  useEffect(() => {
+    if (!capabilities.ready) return;
+    const timer = setTimeout(startIntro, hasScene ? SCENE_WAIT : 0);
+    return () => clearTimeout(timer);
+  }, [capabilities.ready, hasScene]);
+
+  const showPortrait = useCallback(() => {
+    endIntro();
+    setPhase("portrait");
+  }, []);
   const failScene = useCallback(() => setSceneFailed(true), []);
   const markTouched = useCallback(() => setTouched(true), []);
 
-  const save = async () => {
-    // Og‘ir hisobdan oldin tugmadagi yozuv ekranga chiqib olsin.
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    const portrait = portraitRef.current;
-    if (!portrait) throw new Error("Portret hali tayyor emas");
-    await saveImage(await portrait.exportPng(), site.png.fileName);
+  const replay = () => {
+    setPaused(false);
+    setMagic(false);
+    resetIntro();
+    startIntro();
+    setPhase("intro");
   };
 
-  const hasScene = capabilities.webgl && !sceneFailed;
+  const portrait = () => {
+    if (!portraitRef.current) throw new Error("Portret hali tayyor emas");
+    return portraitRef.current;
+  };
+  // Og‘ir hisobdan oldin tugmadagi yozuv ekranga chiqib olsin.
+  const breathe = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+  const save = async () => {
+    await breathe();
+    await saveImage(await portrait().exportPng(), site.png.fileName);
+  };
+  const pickPhoto = async (file: File) => {
+    await breathe();
+    await portrait().usePhoto(file);
+    setOwnPhoto(true);
+  };
+  const restorePhoto = async () => {
+    await breathe();
+    await portrait().restorePhoto();
+    setOwnPhoto(false);
+  };
 
   return (
-    <main className="experience" data-phase={phase}>
-      <div className="nebula" aria-hidden="true" />
-      {hasScene && (
+    <main className="experience" data-phase={phase} data-paused={paused} data-scene={hasScene}>
+      <div className="night" aria-hidden="true">
+        <i className="moon" />
+        <i className="snowfall" />
+        <i className="snowfall near" />
+      </div>
+      {capabilities.ready && hasScene && (
         <div className="scene" aria-hidden="true">
           <SceneBoundary onFail={failScene}>
-            <Scene
+            <WinterScene
               phase={phase}
               calm={capabilities.reducedMotion}
               light={capabilities.light}
+              onReady={startIntro}
               onFail={failScene}
             />
           </SceneBoundary>
         </div>
       )}
+      <div className="veil" aria-hidden="true" />
 
       <div className="stage" inert={phase !== "portrait"}>
         <header className="title">
@@ -66,12 +128,15 @@ export function Experience() {
           </p>
         </header>
         {capabilities.ready ? (
-          <PortraitCanvas
+          <LoveLetterPortrait
             ref={portraitRef}
             visible={phase === "portrait"}
             tone={tone}
+            magic={magic}
+            paused={paused}
             reducedMotion={capabilities.reducedMotion}
             light={capabilities.light}
+            touch={capabilities.touch}
             onReady={setPhraseCount}
             onTouch={markTouched}
           />
@@ -86,14 +151,24 @@ export function Experience() {
             ready={phraseCount > 0}
             tone={tone}
             onTone={setTone}
+            magic={magic}
+            onMagic={(on) => {
+              setMagic(on);
+              if (on) setPaused(false);
+            }}
+            ownPhoto={ownPhoto}
+            onPhoto={pickPhoto}
+            onRestore={restorePhoto}
             onSave={save}
-            onFinale={() => setPhase("finale")}
+            onLetter={() => setPhase("letter")}
           />
         </div>
       </div>
 
-      {phase === "intro" && <Intro onDone={showPortrait} />}
-      {phase === "finale" && <Finale starsDrawYear={hasScene} onBack={showPortrait} />}
+      {phase === "intro" && <NewYearIntro calm={capabilities.reducedMotion} onDone={showPortrait} />}
+      {phase === "letter" && <RoyalLetter calm={capabilities.reducedMotion} onBack={showPortrait} />}
+      <AnimationControls paused={paused} onPause={setPaused} onReplay={replay} />
+      <SparkLayer />
     </main>
   );
 }

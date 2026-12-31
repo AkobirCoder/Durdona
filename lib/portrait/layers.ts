@@ -1,10 +1,10 @@
 import { createCanvas, releaseCanvas, type Context2D } from "./canvas";
-import { WORD_FONT, WORD_WEIGHT, type Layout } from "./layout";
+import { isolate, WORD_FONT, WORD_WEIGHT, type Layout } from "./layout";
 
 export type Tone = "mono" | "colour";
 
 /** Rasmning qorong‘i va yorug‘ chegaralari (0..1): xira suratda ham yuz aniq chiqadi. */
-export interface Levels {
+interface Levels {
   low: number;
   high: number;
 }
@@ -17,10 +17,34 @@ export interface Crop {
   readonly height: number;
 }
 
-const MAX_PHOTO_SIDE = 2400;
+/** Suratda e’tibor markazi (kadr ulushlarida): undan tashqarisi tun rangiga erib ketadi. */
+export interface Focus {
+  readonly x: number;
+  readonly y: number;
+  readonly radiusX: number;
+  readonly radiusY: number;
+  readonly softness: number;
+}
+
+/** Harflar ichida ko‘rinishga tayyor surat, ikki rangda. */
+export interface Photo extends Record<Tone, HTMLCanvasElement> {
+  width: number;
+  height: number;
+}
+
+/** Butun suratning canvasdagi o‘rni: yaqinlashtirilganda canvasdan katta. */
+export interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const NIGHT = [10, 16, 40] as const;
+const MAX_PHOTO_SIDE = 1800;
 
 /** Rasmni yuklaydi, kadrlaydi va katta bo‘lsa darhol kichraytiradi. Hammasi brauzer ichida. */
-export async function loadPhoto(src: string, crop: Crop): Promise<HTMLCanvasElement> {
+export async function loadPhoto(src: string, crop: Crop, focus?: Focus): Promise<Photo> {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -42,7 +66,35 @@ export async function loadPhoto(src: string, crop: Crop): Promise<HTMLCanvasElem
   );
   dimWhiteBackdrop(ctx, canvas);
   strengthenDetail(ctx, canvas);
-  return canvas;
+  if (focus) fadeAround(ctx, canvas, focus);
+  const levels = measureLevels(canvas);
+  const colour = createCanvas(canvas.width, canvas.height, true);
+  colour.ctx.drawImage(canvas, 0, 0);
+  gradePhoto(ctx, canvas.width, canvas.height, "mono", levels);
+  gradePhoto(colour.ctx, canvas.width, canvas.height, "colour", levels);
+  return { width: canvas.width, height: canvas.height, mono: canvas, colour: colour.canvas };
+}
+
+export function releasePhoto(photo?: Photo) {
+  releaseCanvas(photo?.mono);
+  releaseCanvas(photo?.colour);
+}
+
+/** Orqa fondagi ortiqcha narsalar ko‘zni yuzdan chalg‘itmasligi uchun ularni qorong‘ilashtiradi. */
+function fadeAround(ctx: Context2D, photo: HTMLCanvasElement, focus: Focus) {
+  const outer = 1 + focus.softness;
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, outer);
+  const night = NIGHT.join(",");
+  gradient.addColorStop(0, `rgba(${night},0)`);
+  gradient.addColorStop(0.9 / outer, `rgba(${night},0)`);
+  gradient.addColorStop(1.12 / outer, `rgba(${night},0.6)`);
+  gradient.addColorStop(1, `rgba(${night},0.9)`);
+  ctx.save();
+  ctx.translate(focus.x * photo.width, focus.y * photo.height);
+  ctx.scale(focus.radiusX * photo.width, focus.radiusY * photo.height);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(-10, -10, 20, 20);
+  ctx.restore();
 }
 
 /**
@@ -81,9 +133,9 @@ function dimWhiteBackdrop(ctx: Context2D, photo: HTMLCanvasElement) {
     visit(x, y + 1);
   }
   for (let i = 0; i < found.length; i++) {
-    data[i * 4] = 22;
-    data[i * 4 + 1] = 14;
-    data[i * 4 + 2] = 38;
+    data[i * 4] = NIGHT[0];
+    data[i * 4 + 1] = NIGHT[1];
+    data[i * 4 + 2] = NIGHT[2];
     data[i * 4 + 3] = found[i] ? 190 : 0;
   }
   mask.ctx.putImageData(image, 0, 0);
@@ -128,7 +180,7 @@ function strengthenDetail(ctx: Context2D, photo: HTMLCanvasElement) {
   releaseCanvas(soft.canvas);
 }
 
-export function measureLevels(photo: HTMLCanvasElement): Levels {
+function measureLevels(photo: HTMLCanvasElement): Levels {
   const scale = 160 / Math.max(photo.width, photo.height);
   const { canvas, ctx } = createCanvas(photo.width * scale, photo.height * scale, true);
   ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
@@ -184,11 +236,11 @@ function gradePhoto(ctx: Context2D, width: number, height: number, tone: Tone, l
 }
 
 /** Chekkalarni yumshatadi: portret ramkada emas, fazoda erib turadi. */
-function featherEdges(ctx: Context2D, width: number, height: number) {
-  const size = Math.min(width, height) * 0.17;
+function featherEdges(ctx: Context2D, frame: Frame) {
+  const size = Math.min(frame.width, frame.height) * 0.17;
+  const { width, height } = ctx.canvas;
   ctx.globalCompositeOperation = "destination-in";
-  const fade = (x1: number, y1: number, length: number) => {
-    const gradient = ctx.createLinearGradient(0, 0, x1, y1);
+  const fade = (gradient: CanvasGradient, length: number) => {
     const edge = size / length;
     for (const [at, alpha] of [[0, 0], [0.35, 0.2], [0.7, 0.75], [1, 1]]) {
       gradient.addColorStop(edge * at, `rgba(0,0,0,${alpha})`);
@@ -197,43 +249,30 @@ function featherEdges(ctx: Context2D, width: number, height: number) {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
   };
-  fade(width, 0, width);
-  fade(0, height, height);
+  fade(ctx.createLinearGradient(frame.x, 0, frame.x + frame.width, 0), frame.width);
+  fade(ctx.createLinearGradient(0, frame.y, 0, frame.y + frame.height), frame.height);
   ctx.globalCompositeOperation = "source-over";
 }
 
-function gradedPhoto(
-  photo: HTMLCanvasElement,
-  width: number,
-  height: number,
-  tone: Tone,
-  levels: Levels,
-) {
-  const graded = createCanvas(width, height, true);
-  graded.ctx.imageSmoothingQuality = "high";
-  graded.ctx.drawImage(photo, 0, 0, graded.canvas.width, graded.canvas.height);
-  gradePhoto(graded.ctx, graded.canvas.width, graded.canvas.height, tone, levels);
-  return graded.canvas;
-}
+const scaled = (frame: Frame, scale: number): Frame => ({
+  x: frame.x * scale,
+  y: frame.y * scale,
+  width: frame.width * scale,
+  height: frame.height * scale,
+});
 
 /**
  * Harflar ostidagi xira surat: ko‘zga yuzni butun ko‘rishga yordam beradi.
  * U so‘zlar bilan birga ko‘tarilmaydi, shuning uchun alohida qatlam.
  */
-export function renderUnderlay(
-  layout: Layout,
-  photo: HTMLCanvasElement,
-  levels: Levels,
-  tone: Tone,
-  scale = 1,
-): HTMLCanvasElement {
+export function renderUnderlay(layout: Layout, photo: Photo, tone: Tone, frame: Frame, scale = 1) {
   const { canvas, ctx } = createCanvas(layout.width * scale, layout.height * scale);
-  const graded = gradedPhoto(photo, canvas.width, canvas.height, tone, levels);
+  const to = scaled(frame, scale);
+  ctx.imageSmoothingQuality = "high";
   ctx.globalAlpha = 0.5;
-  ctx.drawImage(graded, 0, 0);
+  ctx.drawImage(photo[tone], to.x, to.y, to.width, to.height);
   ctx.globalAlpha = 1;
-  featherEdges(ctx, canvas.width, canvas.height);
-  releaseCanvas(graded);
+  featherEdges(ctx, to);
   return canvas;
 }
 
@@ -242,27 +281,21 @@ export function renderUnderlay(
  * piksel bo‘yicha olinadi, shuning uchun yuz chiziqlari tiniq qoladi.
  * `scale` ekrandagi joylashuvni PNG uchun kattalashtiradi.
  */
-export function renderLayer(
-  layout: Layout,
-  photo: HTMLCanvasElement,
-  levels: Levels,
-  tone: Tone,
-  scale = 1,
-): HTMLCanvasElement {
+export function renderLayer(layout: Layout, photo: Photo, tone: Tone, frame: Frame, scale = 1) {
   const { canvas, ctx } = createCanvas(layout.width * scale, layout.height * scale);
-  const graded = gradedPhoto(photo, canvas.width, canvas.height, tone, levels);
-
+  const to = scaled(frame, scale);
   ctx.font = `${WORD_WEIGHT} ${layout.fontSize * scale}px ${WORD_FONT}`;
+  ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#fff";
   const baseline = layout.lineHeight * 0.8;
   for (const word of layout.words) {
-    ctx.fillText(word.text, word.textX * scale, (word.y + baseline) * scale);
+    ctx.fillText(isolate(word.text), word.textX * scale, (word.textY + baseline) * scale);
   }
   ctx.globalCompositeOperation = "source-in";
-  ctx.drawImage(graded, 0, 0);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(photo[tone], to.x, to.y, to.width, to.height);
   ctx.globalCompositeOperation = "source-over";
-  featherEdges(ctx, canvas.width, canvas.height);
-  releaseCanvas(graded);
+  featherEdges(ctx, to);
   return canvas;
 }

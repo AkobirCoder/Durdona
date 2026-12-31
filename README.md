@@ -1,6 +1,6 @@
-# Durdona · 2027
+# Durdona · Yangi yil 2027
 
-Turli tillardagi “seni sevaman” so‘zlaridan yig‘ilgan interaktiv portret va 2027-yil tabrigi.
+Mayda oltin yulduzchalardan yig‘ilgan 3D qish manzarasi, 100 dan ortiq tildagi Yangi yil tabrigidan tuzilgan interaktiv portret va muhrlangan maktub.
 
 ## Ishga tushirish
 
@@ -22,24 +22,33 @@ npm run start
 
 | Nima | Qayerda |
 | --- | --- |
-| Ism, kirish so‘zlari, tugmalar, tabrik | `config/durdona.ts` |
-| “Seni sevaman” iboralari ro‘yxati | `config/phrases.ts` |
-| Rasm | `public/durdona.jpg` (shu nom bilan almashtiring) |
+| Ism, kirish so‘zlari, maktub matni, tugmalar | `config/durdona.ts` |
+| Tabrikning tarjimalari va til nomlari | `config/greetings.ts` |
+| Rasm | `public/durdona-2027.jpg` (shu nom bilan almashtiring) |
 | Rasmning ko‘rinadigan qismi | `config/durdona.ts` ichidagi `photoCrop` |
+| Musiqa | `public/audio/snowfall.ogg` va `snowfall.mp3` |
+| Kirish sahnalarining vaqti | `lib/director.ts` |
 | Ranglar va joylashuv | `app/globals.css` |
 
 ## Tuzilishi
 
-- `components/Experience.tsx`: kirish, portret va yakun orasidagi o‘tishlar
-- `components/PortraitCanvas.tsx`, `lib/portrait/`: so‘zlardan portret (Canvas)
-- `components/scene/`: yulduzlar, halqalar, uchar so‘zlar, 2027 va mushaklar (Three.js)
-- `components/Intro.tsx`, `Controls.tsx`, `Finale.tsx`: matn va tugmalar
-- `lib/saveImage.ts`: portretni PNG qilib saqlash
+- `components/Experience.tsx`: kirish, portret va maktub orasidagi o‘tishlar
+- `components/NewYearIntro.tsx`: kirish matni va oltin yozuv
+- `components/LoveLetterPortrait.tsx`, `LanguageLabel.tsx`, `lib/portrait/`: so‘zlardan portret (Canvas)
+- `components/RoyalLetter.tsx`: muhrli konvert va maktub
+- `components/scene/`, `lib/shapes/`: chana, bug‘ular, archa, sovg‘alar, uylar, tog‘lar, qor (Three.js)
+- `components/AnimationControls.tsx`, `Controls.tsx`: tugmalar
 
 ## Bilib qo‘ying
 
-- Portret brauzerning o‘zida chiziladi. Lekin sayt internetga joylansa, `public/durdona.jpg` faylini havolani bilgan har kim ocha oladi.
+- Tanlangan surat faqat brauzerda ishlanadi, serverga yuborilmaydi.
+- Sayt internetga joylansa, `public/` ichidagi suratlarni havolani bilgan har kim ocha oladi. Ochiq GitHub omborida ham shunday.
 - Qidiruv tizimlariga saytni ko‘rsatmaslik so‘ralgan (`noindex`), bu parol o‘rnini bosmaydi.
+- Brauzerlar musiqani birinchi bosishdan keyingina yangratadi.
+- Tarjimalarni ona tilida so‘zlashuvchilar tekshirmagan.
 - Qurilmada shrifti yo‘q yozuvlar portretga qo‘shilmaydi, shuning uchun tillar soni turli qurilmada har xil bo‘lishi mumkin.
-- WebGL ishlamasa, 3D fon o‘rniga oddiy fon chiqadi, portret ishlayveradi.
-# Durdona
+- WebGL ishlamasa, 3D manzara o‘rniga oddiy fon chiqadi, portret ishlayveradi.
+
+## Musiqa
+
+Kistol, “Snowfall”, CC0: <https://opengameart.org/content/snowfall>
