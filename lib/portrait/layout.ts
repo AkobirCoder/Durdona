@@ -16,6 +16,8 @@ export interface Word {
   y: number;
   w: number;
   h: number;
+  /** Katak keyingi so‘zgacha bo‘lgan oraliq bilan birga: ostki surat shu enda chiziladi. */
+  cell: number;
 }
 
 export interface Layout {
@@ -96,13 +98,24 @@ export function buildLayout(
       const x = Math.max(0, cursor);
       const right = Math.min(width, cursor + measured + 1);
       if (right > x) {
-        words.push({ text, textX: cursor, textY: y, x, y, w: right - x, h: Math.min(lineHeight, height - y) });
+        words.push({ text, textX: cursor, textY: y, x, y, w: right - x, h: Math.min(lineHeight, height - y), cell: right - x });
       }
       cursor += measured + gap;
     }
   }
   rowStart.push(words.length);
+  fillCells(words, rowStart, width);
   return { width, height, lineHeight, fontSize, top: 0, words, rowStart };
+}
+
+/** So‘zlar orasidagi bo‘shliqni chapdagi so‘zga beradi, aks holda u yerda qora chiziqcha qoladi. */
+function fillCells(words: Word[], rowStart: readonly number[], width: number) {
+  for (let row = 0; row < rowStart.length - 1; row++) {
+    for (let i = rowStart[row]; i < rowStart[row + 1]; i++) {
+      const end = i + 1 < rowStart[row + 1] ? words[i + 1].x : width;
+      words[i].cell = Math.max(words[i].w, end - words[i].x);
+    }
+  }
 }
 
 /** Qatorlar va kataklar butun pikselga tushadigan eng yaqin ko‘rinish. */
@@ -134,10 +147,11 @@ export function viewLayout(full: Layout, view: View): Layout {
       const x = Math.max(0, Math.round((word.x - view.x) * zoom));
       const right = Math.min(width, Math.round((word.x + word.w - view.x) * zoom));
       if (right <= x) continue;
-      words.push({ text: word.text, textX: (word.textX - view.x) * zoom, textY, x, y, w: right - x, h });
+      words.push({ text: word.text, textX: (word.textX - view.x) * zoom, textY, x, y, w: right - x, h, cell: right - x });
     }
   }
   rowStart.push(words.length);
+  fillCells(words, rowStart, width);
   return {
     width,
     height,

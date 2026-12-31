@@ -9,6 +9,7 @@ import type { Tone } from "@/lib/portrait/layers";
 import { writePortraitRect } from "@/lib/sceneInput";
 import { emitSparks } from "@/lib/sparks";
 import { LanguageLabel } from "./LanguageLabel";
+import { PortraitDepth, useDepth } from "./PortraitDepth";
 
 export interface PortraitHandle {
   exportPng(): Promise<Blob>;
@@ -217,8 +218,11 @@ export function LoveLetterPortrait(props: Props) {
   };
 
   const ready = status === "ready";
+  useDepth(boxRef, canvasRef, ready && visible && !paused && !reducedMotion && zoom <= 1.01);
+
   return (
-    <div className="portrait-box" ref={boxRef}>
+    <div className="portrait-box" ref={boxRef} data-depth={ready && visible && zoom <= 1.01}>
+      <PortraitDepth layer="back" />
       <canvas
         ref={canvasRef}
         className="portrait-canvas"
@@ -236,6 +240,7 @@ export function LoveLetterPortrait(props: Props) {
           if (fingers.current.size === 0) engineRef.current?.releaseBrush();
         }}
       />
+      <PortraitDepth layer="front" />
       {focus && visible && <LanguageLabel {...focus} touch={touch} />}
       {ready && (
         <div className="zoom" role="group">

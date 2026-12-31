@@ -65,13 +65,24 @@ export async function loadPhoto(src: string, crop: Crop, focus?: Focus): Promise
     canvas.height,
   );
   dimWhiteBackdrop(ctx, canvas);
-  strengthenDetail(ctx, canvas);
+  // Yirik qadam ko‘z, qosh va labni ajratadi, mayda qadam ularning chizig‘ini tiniqlashtiradi.
+  strengthenDetail(ctx, canvas, 14, 0.3);
+  strengthenDetail(ctx, canvas, 72, 0.55);
   if (focus) fadeAround(ctx, canvas, focus);
   const levels = measureLevels(canvas);
   const colour = createCanvas(canvas.width, canvas.height, true);
   colour.ctx.drawImage(canvas, 0, 0);
+  const rim = goldenRim(canvas);
   gradePhoto(ctx, canvas.width, canvas.height, "mono", levels);
   gradePhoto(colour.ctx, canvas.width, canvas.height, "colour", levels);
+  for (const [target, strength] of [[ctx, 0.25], [colour.ctx, 0.35]] as const) {
+    target.globalCompositeOperation = "screen";
+    target.globalAlpha = strength;
+    target.drawImage(rim, 0, 0, canvas.width, canvas.height);
+    target.globalAlpha = 1;
+    target.globalCompositeOperation = "source-over";
+  }
+  releaseCanvas(rim);
   return { width: canvas.width, height: canvas.height, mono: canvas, colour: colour.canvas };
 }
 
@@ -87,8 +98,8 @@ function fadeAround(ctx: Context2D, photo: HTMLCanvasElement, focus: Focus) {
   const night = NIGHT.join(",");
   gradient.addColorStop(0, `rgba(${night},0)`);
   gradient.addColorStop(0.9 / outer, `rgba(${night},0)`);
-  gradient.addColorStop(1.12 / outer, `rgba(${night},0.6)`);
-  gradient.addColorStop(1, `rgba(${night},0.9)`);
+  gradient.addColorStop(1.12 / outer, `rgba(${night},0.42)`);
+  gradient.addColorStop(1, `rgba(${night},0.74)`);
   ctx.save();
   ctx.translate(focus.x * photo.width, focus.y * photo.height);
   ctx.scale(focus.radiusX * photo.width, focus.radiusY * photo.height);
@@ -148,12 +159,12 @@ function dimWhiteBackdrop(ctx: Context2D, photo: HTMLCanvasElement) {
  * kuchaytiriladi. Bir tekis yoritilgan yuzda burun va lab so‘zlar orasida ham
  * o‘qiladi. Yuz shakli o‘zgarmaydi, faqat soyalar chuqurlashadi.
  */
-function strengthenDetail(ctx: Context2D, photo: HTMLCanvasElement) {
+function strengthenDetail(ctx: Context2D, photo: HTMLCanvasElement, cells: number, strength: number) {
   const { width, height } = photo;
   // Bosqichma-bosqich kichraytirish: bir yo‘la kichraytirish ba’zi brauzerlarda dog‘ beradi.
   let small = createCanvas(width / 2, height / 2);
   small.ctx.drawImage(photo, 0, 0, small.canvas.width, small.canvas.height);
-  while (small.canvas.width > 48) {
+  while (small.canvas.width > cells) {
     const next = createCanvas(small.canvas.width / 2, small.canvas.height / 2);
     next.ctx.drawImage(small.canvas, 0, 0, next.canvas.width, next.canvas.height);
     releaseCanvas(small.canvas);
@@ -169,7 +180,7 @@ function strengthenDetail(ctx: Context2D, photo: HTMLCanvasElement) {
     const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     const mean = 0.299 * around[i] + 0.587 * around[i + 1] + 0.114 * around[i + 2];
     // Farq cheklangan: soch va yuz chegarasida yorug‘ hoshiya paydo bo‘lmasin.
-    const change = Math.min(10, Math.max(-60, (luma - mean) * 1.3));
+    const change = Math.min(14, Math.max(-20, (luma - mean) * strength));
     const gain = Math.max(0, luma + change) / Math.max(luma, 1);
     data[i] *= gain;
     data[i + 1] *= gain;
@@ -204,13 +215,46 @@ function measureLevels(photo: HTMLCanvasElement): Levels {
   return { low: Math.min(0.12, percentile(0.02)), high: Math.max(0.7, percentile(0.985)) };
 }
 
+/**
+ * Soch va kiyim chetidagi oltin nur. Faqat qorong‘i joyning yorug‘ joyga
+ * tutashgan chegarasi olinadi, shuning uchun yuzga chiziq tushmaydi.
+ */
+function goldenRim(photo: HTMLCanvasElement) {
+  const scale = Math.min(1, 300 / Math.max(photo.width, photo.height));
+  const { canvas, ctx } = createCanvas(photo.width * scale, photo.height * scale, true);
+  const { width, height } = canvas;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(photo, 0, 0, width, height);
+  const image = ctx.getImageData(0, 0, width, height);
+  const { data } = image;
+  const luma = new Float32Array(width * height);
+  for (let i = 0; i < luma.length; i++) {
+    luma[i] = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
+  }
+  const at = (x: number, y: number) =>
+    luma[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const edge = Math.hypot(at(x + 2, y) - at(x - 2, y), at(x, y + 2) - at(x, y - 2));
+      const dark = Math.min(1, Math.max(0, (0.42 - luma[i]) / 0.25));
+      data[i * 4] = 255;
+      data[i * 4 + 1] = 190;
+      data[i * 4 + 2] = 92;
+      data[i * 4 + 3] = 255 * Math.min(0.8, Math.max(0, edge - 0.05) * 2.4) * dark;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 /** Suratni harflar ichida ko‘rinadigan holatga keltiradi: oq-qora yoki rangli. */
 function gradePhoto(ctx: Context2D, width: number, height: number, tone: Tone, levels: Levels) {
-  // Harflar orasi qora bo‘lgani uchun o‘rta tuslar biroz yoritiladi.
+  // Harflar orasi qorong‘i. Soch va kiyim qora dog‘ bo‘lib qolmasligi uchun soyalar ko‘tariladi.
   const curve = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
     const t = Math.min(1, Math.max(0, (i / 255 - levels.low) / (levels.high - levels.low)));
-    curve[i] = 255 * (0.09 + 0.91 * Math.pow(t, 1.15));
+    curve[i] = 255 * (0.17 + 0.83 * Math.pow(t, 0.95));
   }
 
   const image = ctx.getImageData(0, 0, width, height);
@@ -222,14 +266,18 @@ function gradePhoto(ctx: Context2D, width: number, height: number, tone: Tone, l
     const luma = 0.299 * r + 0.587 * g + 0.114 * b;
     const target = curve[Math.round(luma)];
     if (tone === "mono") {
-      data[i] = data[i + 1] = data[i + 2] = target;
+      // Soyalar iliq bronza, yorug‘ joylar shampan rangida.
+      const warm = target / 255;
+      data[i] = target * (1.08 - 0.03 * warm);
+      data[i + 1] = target * (0.93 + 0.05 * warm);
+      data[i + 2] = target * (0.84 + 0.04 * warm);
     } else {
-      const gain = Math.min(2.4, target / Math.max(luma, 1));
+      const gain = Math.min(2.8, target / Math.max(luma, 1));
       const lift = Math.max(0, target - luma * gain);
-      const saturation = 1.18;
-      data[i] = (luma + (r - luma) * saturation) * gain + lift;
-      data[i + 1] = (luma + (g - luma) * saturation) * gain + lift;
-      data[i + 2] = (luma + (b - luma) * saturation) * gain + lift;
+      const saturation = 1.12;
+      data[i] = (luma + (r - luma) * saturation) * gain + lift * 1.12;
+      data[i + 1] = (luma + (g - luma) * saturation) * gain + lift * 0.94;
+      data[i + 2] = (luma + (b - luma) * saturation) * gain + lift * 0.86;
     }
   }
   ctx.putImageData(image, 0, 0);
@@ -269,7 +317,7 @@ export function renderUnderlay(layout: Layout, photo: Photo, tone: Tone, frame: 
   const { canvas, ctx } = createCanvas(layout.width * scale, layout.height * scale);
   const to = scaled(frame, scale);
   ctx.imageSmoothingQuality = "high";
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.74;
   ctx.drawImage(photo[tone], to.x, to.y, to.width, to.height);
   ctx.globalAlpha = 1;
   featherEdges(ctx, to);

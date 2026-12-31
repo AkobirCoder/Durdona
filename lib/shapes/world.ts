@@ -1,68 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from "three";
-import { seededRandom } from "../random";
-import { gold, KIND, StarShape, type Point, type Rgb } from "./builder";
-
-export interface Gift {
-  at: Point;
-  size: Point;
-  colour: Rgb;
-  ribbon: Rgb;
-  spin: number;
-}
-
-/** Archa tagidagi sovg‘alar (archaga nisbatan). */
-export const GIFTS: readonly Gift[] = [
-  { at: [-1.75, 0, 1.25], size: [0.95, 0.8, 0.95], colour: gold.amber, ribbon: gold.pale, spin: 0.16 },
-  { at: [-0.7, 0, 1.95], size: [0.6, 0.5, 0.6], colour: gold.champagne, ribbon: gold.ember, spin: -0.22 },
-  { at: [0.95, 0, 1.9], size: [0.78, 1.05, 0.78], colour: gold.warm, ribbon: gold.silver, spin: 0.13 },
-  { at: [2.05, 0, 1.15], size: [0.66, 0.46, 0.66], colour: gold.ember, ribbon: gold.pale, spin: -0.18 },
-  { at: [-2.65, 0, 0.45], size: [0.5, 0.66, 0.5], colour: gold.bright, ribbon: gold.ember, spin: 0.2 },
-  { at: [2.85, 0, 0.3], size: [0.42, 0.38, 0.42], colour: gold.champagne, ribbon: gold.amber, spin: 0.24 },
-];
-
-export function buildGift({ size: [w, h, d], colour, ribbon }: Gift, seed: number, light: boolean) {
-  const shape = new StarShape(seed);
-  const n = (count: number) => Math.round(count * (light ? 0.6 : 1) * (0.55 + w * h));
-  const lid = h * 0.2;
-  const tie = { colour: ribbon, size: 1.5 };
-  const edge = { colour: gold.bright, size: 1.25 };
-  const top = h - lid;
-  shape
-    .box([0, (h - lid) / 2, 0], [w, h - lid, d], n(1700), { colour, size: 1.15 }, 0.18)
-    .box([0, h - lid / 2, 0], [w * 1.08, lid, d * 1.08], n(950), { colour, size: 1.2 }, 0.4)
-    .box([0, h / 2, 0], [w * 1.1, h * 1.01, w * 0.13], n(760), tie, 0.3)
-    .box([0, h / 2, 0], [w * 0.13, h * 1.01, d * 1.1], n(760), tie, 0.3);
-  // Qirralar: qutining shakli uzoqdan ham o‘qilsin
-  for (const [x, z, u, v] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
-    const at = (sx: number, y: number, sz: number, grow = 1): Point => [(sx * w * grow) / 2, y, (sz * d * grow) / 2];
-    shape
-      .tube([at(x, 0, z), at(x, top, z)], 0.008, n(70), edge)
-      .tube([at(x, 0.01, z), at(u, 0.01, v)], 0.008, n(70), edge)
-      .tube([at(x, top, z, 1.08), at(u, top, v, 1.08)], 0.008, n(80), edge)
-      .tube([at(x, h, z, 1.08), at(u, h, v, 1.08)], 0.008, n(100), edge);
-  }
-  // Bant
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + 0.6;
-    const out = (r: number, y: number, turn = 0): Point => [Math.cos(a + turn) * r * w, h + y * w, Math.sin(a + turn) * r * w];
-    shape.tube([out(0, 0), out(0.22, 0.24, -0.25), out(0.4, 0.2), out(0.24, 0.05, 0.25), out(0, 0)], w * 0.045, n(240), tie);
-  }
-  shape.dot([0, h + w * 0.08, 0], { colour: gold.pale, size: 5, kind: KIND.twinkle });
-  return shape.build();
-}
-
-/** Archa yonidagi maktub: katta maktub ochilishidan oldin ham ko‘rinib turadi. */
-export function buildEnvelope(light: boolean) {
-  const shape = new StarShape(77);
-  const n = (count: number) => Math.round(count * (light ? 0.6 : 1));
-  const edge = { colour: gold.pale, size: 0.9 };
-  shape
-    .box([0, 0, 0], [0.9, 0.58, 0.04], n(620), { colour: gold.champagne, size: 0.8 }, 0.35)
-    .tube([[-0.45, 0.29, 0.03], [0, -0.04, 0.03], [0.45, 0.29, 0.03]], 0.008, n(120), edge)
-    .ellipsoid([0, -0.02, 0.04], [0.1, 0.1, 0.04], n(150), { colour: gold.ember, size: 1 })
-    .dot([0, -0.02, 0.1], { colour: gold.amber, size: 8, kind: KIND.lamp });
-  return shape.build();
-}
+import { festive, gold, KIND, StarShape, type Point, type Rgb } from "./builder";
+import { addFir } from "./tree";
 
 export interface House {
   at: Point;
@@ -83,89 +21,118 @@ export const ROOF = 0.75;
 
 /** Fonarlar: archaga olib boradigan yo‘l chetida. */
 export const LANTERNS: readonly Point[] = [
-  [-4.3, 0, 0.6],
-  [4.4, 0, 0.2],
+  [-8.6, 0, 0.2],
+  [9.4, 0, -0.4],
   [-6.4, 0, -5.5],
   [6.2, 0, -6],
   [-3.4, 0, -12],
   [3.2, 0, -12.5],
 ];
 
+/** Yog‘och va g‘isht uylar: har biri o‘z rangida. */
+const WALLS: readonly Rgb[] = [
+  [0.78, 0.36, 0.2],
+  [0.72, 0.2, 0.18],
+  [0.86, 0.56, 0.28],
+  [0.74, 0.26, 0.2],
+  [0.84, 0.5, 0.26],
+  [0.66, 0.3, 0.2],
+];
+const SNOW: Rgb = [0.88, 0.95, 1];
+const GARLAND = [festive.red.light, festive.gold.light, festive.emerald.light, festive.blue.light] as const;
+
 export function buildVillage(light: boolean) {
   const shape = new StarShape(404);
-  const k = light ? 0.5 : 1;
+  const k = light ? 0.6 : 1;
   const n = (count: number) => Math.round(count * k);
 
-  for (const { at, size: [w, h, d], turn } of HOUSES) {
+  HOUSES.forEach(({ at, size: [w, h, d], turn }, index) => {
     const cos = Math.cos(turn);
     const sin = Math.sin(turn);
     const place = (x: number, y: number, z: number): Point => [at[0] + x * cos + z * sin, y, at[2] - x * sin + z * cos];
     const span = (x: number, y: number, z: number): Point => [x * cos + z * sin, y, -x * sin + z * cos];
-    const wall = { colour: gold.amber, size: 1 };
-    const line = { colour: gold.bright, size: 1.35 };
-    const snow = { colour: gold.silver, size: 1.15 };
+    const wall = { colour: WALLS[index % WALLS.length], size: 1.1 };
+    const beam = { colour: [1, 0.8, 0.52] as Rgb, size: 0.9 };
+    const snow = { colour: SNOW, size: 1.15 };
     const roof = h * ROOF;
     const hw = w / 2;
     const hd = d / 2;
+    const eave = h * 0.96;
 
     shape
-      .quad(place(-hw, 0, hd), span(w, 0, 0), [0, h, 0], n(420), wall)
-      .quad(place(hw, 0, hd), span(0, 0, -d), [0, h, 0], n(260), wall)
-      .quad(place(-hw, 0, -hd), span(0, 0, d), [0, h, 0], n(260), wall)
-      // Qor bosgan tom: tizmasi x o‘qi bo‘ylab
-      .quad(place(-hw * 1.12, h * 0.96, hd * 1.14), span(w * 1.12, 0, 0), span(0, roof, -hd * 1.14), n(760), snow)
-      .tube([place(-hw * 1.12, h + roof, 0), place(hw * 1.12, h + roof, 0)], 0.05, n(150), snow)
-      .tube([place(-hw * 1.12, h * 0.96, hd * 1.14), place(hw * 1.12, h * 0.96, hd * 1.14)], 0.04, n(170), line)
-      // Yulduzli hoshiya: burchaklar, poydevor va tom qiyaligi
-      .tube([place(-hw, 0, hd), place(-hw, h, hd)], 0.02, n(60), line)
-      .tube([place(hw, 0, hd), place(hw, h, hd)], 0.02, n(60), line)
-      .tube([place(-hw, 0.02, hd), place(hw, 0.02, hd)], 0.02, n(90), line)
-      .tube([place(-hw * 1.12, h * 0.96, hd * 1.14), place(-hw * 1.12, h + roof, 0)], 0.02, n(90), line)
-      .tube([place(hw * 1.12, h * 0.96, hd * 1.14), place(hw * 1.12, h + roof, 0)], 0.02, n(90), line)
-      .box(place(hw * 0.5, h + roof * 0.9, -hd * 0.2), [0.3, 0.8, 0.3], n(130), wall, 0.4);
+      .quad(place(-hw, 0, hd), span(w, 0, 0), [0, h, 0], n(1000), wall)
+      .quad(place(hw, 0, hd), span(0, 0, -d), [0, h, 0], n(800), wall)
+      .quad(place(-hw, 0, -hd), span(0, 0, d), [0, h, 0], n(800), wall)
+      // Qor bosgan tom: ikkala qiyaligi ham bor
+      .quad(place(-hw * 1.12, eave, hd * 1.14), span(w * 1.12, 0, 0), span(0, roof, -hd * 1.14), n(1500), snow)
+      .quad(place(-hw * 1.12, eave, -hd * 1.14), span(w * 1.12, 0, 0), span(0, roof, hd * 1.14), n(700), snow)
+      .tube([place(-hw * 1.12, h + roof, 0), place(hw * 1.12, h + roof, 0)], 0.09, n(220), snow)
+      .tube([place(-hw * 1.12, eave, hd * 1.14), place(hw * 1.12, eave, hd * 1.14)], 0.07, n(220), snow)
+      .tube([place(-hw, 0, hd), place(-hw, h, hd)], 0.04, n(90), beam)
+      .tube([place(hw, 0, hd), place(hw, h, hd)], 0.04, n(90), beam)
+      .box(place(hw * 0.5, h + roof * 0.9, -hd * 0.2), [0.34, 0.9, 0.34], n(260), wall, 0.3)
+      .box(place(hw * 0.5, h + roof * 0.9 + 0.48, -hd * 0.2), [0.42, 0.1, 0.42], n(90), snow, 0.3)
+      .quad(place(-0.09 * w, 0, hd * 1.02), span(w * 0.18, 0, 0), [0, h * 0.55, 0], n(160), { colour: [0.42, 0.2, 0.12], size: 1 })
+      .dot(place(0, h * 0.6, hd * 1.25), { colour: gold.warm, size: 24, kind: KIND.lamp });
 
+    // Tom chetidagi rangli chiroqlar
+    const bulbs = 12;
+    for (let i = 0; i <= bulbs; i++) {
+      const t = i / bulbs;
+      const sag = Math.abs(Math.sin(t * Math.PI * 3)) * 0.14;
+      shape.dot(place((t - 0.5) * w * 1.12, eave - 0.08 - sag, hd * 1.2), {
+        colour: GARLAND[(i + index) % GARLAND.length], size: 1.9, kind: KIND.bulb,
+      });
+    }
     // Iliq derazalar
-    for (const x of [-0.27, 0.27]) {
+    for (const x of [-0.29, 0.29]) {
       shape
-        .quad(place((x - 0.09) * w, h * 0.34, hd * 1.02), span(w * 0.18, 0, 0), [0, h * 0.34, 0], n(60), { colour: gold.warm, size: 1.5 })
-        .dot(place(x * w, h * 0.5, hd * 1.1), { colour: gold.amber, size: 26, kind: KIND.lamp });
+        .quad(place((x - 0.1) * w, h * 0.32, hd * 1.03), span(w * 0.2, 0, 0), [0, h * 0.38, 0], n(150), { colour: [1, 0.86, 0.46], size: 1.25 })
+        .dot(place(x * w, h * 0.5, hd * 1.1), { colour: gold.amber, size: 22, kind: KIND.lamp });
     }
     // Mo‘ridan chiqayotgan tutun
-    for (let i = 0; i < n(36); i++) {
+    for (let i = 0; i < n(30); i++) {
       const t = shape.random();
       const drift = t * t * 1.1;
       shape.dot(place(hw * 0.5 + drift + (shape.random() - 0.5) * t * 0.5, h + roof * 1.5 + t * 2.1, 0), {
-        colour: gold.silver, size: 0.9 + t, kind: KIND.twinkle,
+        colour: gold.silver, size: 0.6 + t * 0.7, kind: KIND.twinkle,
       });
     }
-  }
+  });
 
   for (const [x, , z] of LANTERNS) {
-    const post = { colour: gold.warm, size: 0.75 };
+    const post = { colour: gold.warm, size: 0.6 };
     shape
-      .tube([[x, 0, z], [x, 0.8, z], [x, 1.62, z]], 0.035, n(130), post)
-      .box([x, 1.8, z], [0.24, 0.34, 0.24], n(170), post, 0.75)
-      .cone([x, 1.98, z], [x, 2.18, z], 0.2, n(70), post)
-      .ellipsoid([x, 0.03, z], [0.16, 0.06, 0.16], n(40), { colour: gold.silver, size: 0.8 })
-      .dot([x, 1.8, z], { colour: gold.amber, size: 30, kind: KIND.lamp })
-      .dot([x, 1.8, z], { colour: gold.pale, size: 7, kind: KIND.lamp });
+      .tube([[x, 0, z], [x, 0.8, z], [x, 1.62, z]], 0.035, n(200), post)
+      .box([x, 1.8, z], [0.24, 0.34, 0.24], n(170), post, 0.85)
+      .cone([x, 1.98, z], [x, 2.18, z], 0.2, n(130), { colour: SNOW, size: 0.7 })
+      .ellipsoid([x, 0.03, z], [0.16, 0.06, 0.16], n(60), { colour: SNOW, size: 0.7 })
+      .dot([x, 1.8, z], { colour: gold.amber, size: 14, kind: KIND.lamp })
+      .dot([x, 1.8, z], { colour: gold.pale, size: 4, kind: KIND.lamp });
   }
+  return shape.build(true);
+}
 
-  // Uzoqdagi kichik archalar
-  const random = seededRandom(31);
-  for (let i = 0; i < 18; i++) {
-    const x = (random() - 0.5) * 46;
-    const z = -15 - random() * 14;
-    const h = 1.2 + random() * 1.7;
-    if (Math.abs(x) < 3) continue;
-    for (let tier = 0; tier < 3; tier++) {
-      const y = h * (0.12 + tier * 0.26);
-      shape.cone([x, y, z], [x, y + h * 0.42, z], h * (0.3 - tier * 0.07), n(70), {
-        colour: tier === 2 ? gold.silver : gold.warm, size: 0.8,
-      });
+/** Qorli archazor: yaqin, o‘rta va uzoq qatlamlar. Uylar oldi ochiq qoladi. */
+export function buildForest(light: boolean) {
+  const shape = new StarShape(911);
+  const p = shape.random;
+  const rows = [
+    { z: -9, depth: 3, reach: 17, clear: 6.5, trees: light ? 7 : 11, height: 2.5, count: light ? 420 : 760 },
+    { z: -14, depth: 4, reach: 23, clear: 3.2, trees: light ? 9 : 16, height: 2.7, count: light ? 280 : 480 },
+    { z: -27, depth: 5, reach: 34, clear: 0, trees: light ? 18 : 34, height: 3.6, count: light ? 190 : 320 },
+  ];
+  for (const { z, depth, reach, clear, trees, height, count } of rows) {
+    for (let i = 0; i < trees; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = side * (clear + ((i + p() * 0.9) / trees) * (reach - clear));
+      const at: Point = [x, 0, z - p() * depth];
+      const hidesHouse = HOUSES.some((house) => at[2] > house.at[2] && Math.abs((at[0] / (at[2] - 13)) * (house.at[2] - 13) - house.at[0]) < 2.4);
+      if (hidesHouse) continue;
+      addFir(shape, at, height * (0.75 + p() * 0.55), count, 1.25);
     }
   }
-  return shape.build();
+  return shape.build(true);
 }
 
 /** Tog‘ tizmalari: orqadagisi balandroq. */

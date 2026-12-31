@@ -17,6 +17,17 @@ export const gold = {
   silver: [0.72, 0.82, 1],
 } satisfies Record<string, Rgb>;
 
+/** Bayram ranglari. Har birida och, asosiy va to‘q tusi bor: hajm shu farqdan o‘qiladi. */
+export const festive = {
+  emerald: { light: [0.42, 1, 0.6], main: [0.08, 0.78, 0.38], deep: [0.03, 0.46, 0.27] },
+  red: { light: [1, 0.46, 0.42], main: [0.96, 0.1, 0.16], deep: [0.62, 0.04, 0.12] },
+  gold: { light: [1, 0.93, 0.62], main: [1, 0.72, 0.2], deep: [0.86, 0.46, 0.08] },
+  silver: { light: [1, 1, 1], main: [0.76, 0.85, 0.98], deep: [0.48, 0.58, 0.82] },
+  blue: { light: [0.55, 0.8, 1], main: [0.14, 0.42, 1], deep: [0.07, 0.2, 0.74] },
+} satisfies Record<string, { light: Rgb; main: Rgb; deep: Rgb }>;
+
+export type Festive = keyof typeof festive;
+
 export interface Paint {
   colour: Rgb;
   size?: number;
@@ -179,15 +190,37 @@ export class StarShape {
     return target.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
   }
 
-  build() {
+  /**
+   * solid — sirt zarralari alohida guruhga ajraladi: ular chuqurlikka yoziladi va orqasini to‘sadi,
+   * chiroq va shu’lalar esa ularning ustiga nur bo‘lib qo‘shiladi.
+   */
+  build(solid = false) {
     const geometry = new BufferGeometry();
-    const set = (name: string, values: number[], size: number) =>
-      geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size));
+    const total = this.count;
+    const surface: number[] = [];
+    const glow: number[] = [];
+    for (let i = 0; i < total; i++) {
+      (this.meta[i * 4 + 2] === KIND.surface ? surface : glow).push(i);
+    }
+    const sorted = solid ? surface.concat(glow) : null;
+    const set = (name: string, values: number[], size: number) => {
+      const out = new Float32Array(values.length);
+      if (sorted) {
+        sorted.forEach((from, to) => {
+          for (let k = 0; k < size; k++) out[to * size + k] = values[from * size + k];
+        });
+      } else out.set(values);
+      geometry.setAttribute(name, new BufferAttribute(out, size));
+    };
     set("position", this.positions, 3);
     set("normal", this.normals, 3);
     set("aColour", this.colours, 3);
     set("aMeta", this.meta, 4);
     set("aLimb", this.limbs, 2);
+    if (solid) {
+      geometry.addGroup(0, surface.length, 0);
+      geometry.addGroup(surface.length, glow.length, 1);
+    }
     return geometry;
   }
 }

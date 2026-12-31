@@ -164,7 +164,7 @@ button {
 
 .veil {
   pointer-events: none;
-  background: radial-gradient(ellipse at center, rgb(3 6 20 / 0.62), rgb(3 6 20 / 0.34));
+  background: radial-gradient(ellipse at center, rgb(3 6 20 / 0.34), rgb(3 6 20 / 0.06) 70%);
   opacity: 0;
   transition: opacity 1.6s var(--ease);
 }
@@ -174,7 +174,7 @@ button {
 }
 
 .experience[data-phase="letter"] .veil {
-  opacity: 0.8;
+  opacity: 0.5;
 }
 
 /* ---------- Portret sahnasi: avval telefon ---------- */
@@ -204,27 +204,41 @@ button {
 
 .title {
   /* O‘ng yuqorida uchta aylana tugma turadi. */
-  padding-right: 156px;
   min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.title h1 {
-  color: var(--champagne-bright);
-  font-family: var(--display);
-  font-size: clamp(2rem, 9vw, 2.75rem);
-  font-weight: 600;
-  line-height: 1;
-  text-shadow: 0 0 26px rgb(233 180 76 / 0.45);
+.title .phrase {
+  font-size: clamp(1.35rem, 7vw, 3rem);
+  line-height: 1.12;
+  text-align: center;
+  white-space: nowrap;
+  filter: drop-shadow(0 2px 8px rgb(4 8 26 / 0.85));
+}
+
+/* Ism alohida qatorda va kattaroq: tor telefonda ham to‘liq sig‘adi. */
+.title .phrase-row {
+  display: block;
+}
+
+.title .phrase-row + .phrase-row {
+  font-size: 1.35em;
 }
 
 .title p {
-  margin-top: 4px;
-  color: var(--text-soft);
+  margin-top: 0;
+  color: var(--text);
   font-size: 0.875rem;
   line-height: 1.35;
+  text-shadow: 0 1px 3px rgb(4 8 26 / 0.95), 0 0 14px rgb(4 8 26 / 0.9);
   text-wrap: balance;
   opacity: 0;
   transition: opacity 0.8s var(--ease);
+  order: -1;
+  max-width: calc(100% - 156px);
+  min-height: 44px;
 }
 
 .title p[data-shown="true"] {
@@ -244,12 +258,95 @@ button {
   inset: 0;
   margin: auto;
   border-radius: 6px;
-  background: radial-gradient(closest-side, rgb(6 11 32 / 0.92) 62%, rgb(6 11 32 / 0));
+  background: radial-gradient(closest-side, rgb(8 14 42 / 0.8) 58%, rgb(8 14 42 / 0));
   cursor: crosshair;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Portret chuqurligi: orqa, o‘rta (harflar) va old qatlam har xil masofaga suriladi. */
+.portrait-box {
+  --dx: 0;
+  --dy: 0;
+}
+
+.portrait-canvas {
+  transform: translate3d(calc(var(--dx) * -4px), calc(var(--dy) * -3px), 0);
+}
+
+.depth {
+  position: absolute;
+  inset: 0;
+  width: var(--pw, 0);
+  height: var(--ph, 0);
+  margin: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.4s var(--ease);
+}
+
+.portrait-box[data-depth="true"] .depth {
+  opacity: 1;
+}
+
+.depth[data-layer="back"] {
+  transform: translate3d(calc(var(--dx) * 11px), calc(var(--dy) * 8px), 0);
+}
+
+.depth[data-layer="back"]::before {
+  position: absolute;
+  inset: -16%;
+  background: radial-gradient(closest-side, rgb(255 206 120 / 0.34), rgb(58 160 128 / 0.16) 62%, transparent);
+  content: "";
+}
+
+.depth[data-layer="front"] {
+  transform: translate3d(calc(var(--dx) * -20px), calc(var(--dy) * -14px), 0);
+}
+
+.depth span {
+  position: absolute;
+  color: #ffdf9a;
+  white-space: nowrap;
+  opacity: 0.62;
+  animation: depth-float 9s ease-in-out infinite alternate;
+}
+
+.depth[data-layer="back"] span {
+  color: #a9e8cf;
+  opacity: 0.42;
+}
+
+/* Tor ekranda old qatlam yuzga chiqib qolardi. */
+@media (max-width: 699px) {
+  .depth[data-layer="front"] {
+    display: none;
+  }
+}
+
+@keyframes depth-float {
+  from {
+    translate: 0 -5px;
+  }
+
+  to {
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .depth span {
+    animation: none;
+  }
+}
+
+/* Ikki barmoq portretni kattalashtiradi, butun sahifani emas. */
+.portrait-box,
+.depth,
+.depth span {
+  touch-action: none;
 }
 
 .portrait-canvas[data-zoomed="true"] {
@@ -311,6 +408,13 @@ button {
   stroke-linecap: round;
 }
 
+/* Past bo‘yli telefon: tugmalar yuz ustida emas, portret yonida ustma-ust turadi. */
+@media (max-height: 640px) and (orientation: portrait) {
+  .zoom {
+    flex-direction: column-reverse;
+  }
+}
+
 .language-label {
   position: absolute;
   top: 0;
@@ -356,7 +460,11 @@ button {
 }
 
 .hint {
-  color: var(--text-soft);
+  justify-self: center;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: rgb(8 14 38 / 0.78);
+  color: var(--text);
   font-size: 0.875rem;
   line-height: 1.4;
   text-align: center;
@@ -418,8 +526,7 @@ button {
   color: var(--champagne);
 }
 
-.controls [data-magic="true"],
-.controls [data-tone="colour"] {
+.controls [data-magic="true"] {
   border-color: var(--gold);
   background: rgb(74 55 24 / 0.72);
   color: var(--champagne-bright);
@@ -429,8 +536,8 @@ button {
   display: none;
 }
 
-.controls button.primary {
-  grid-column: 1 / -1;
+.controls button.primary:nth-of-type(n) {
+  grid-column: span 6;
   flex-direction: row;
   gap: 10px;
   min-height: 50px;
@@ -518,34 +625,27 @@ button {
   opacity: 0;
 }
 
-.intro-phrase {
-  position: absolute;
-  top: max(calc(var(--safe-top) + 58px), 9svh);
-  right: 0;
-  left: 0;
-  padding: 0 16px;
+.phrase {
   font-family: var(--display);
-  font-size: clamp(2.75rem, min(13vw, 11.5svh), 7.5rem);
   font-weight: 600;
   line-height: 1.04;
-  text-align: center;
   filter: drop-shadow(0 0 calc(6px + 18px * var(--glow, 0)) rgb(233 180 76 / calc(0.4 + 0.4 * var(--glow, 0))));
 }
 
-.intro-row {
+.phrase-row {
   display: block;
 }
 
-.intro-word {
+.phrase-word {
   display: inline-block;
   white-space: nowrap;
 }
 
-.intro-word + .intro-word {
+.phrase-word + .phrase-word {
   margin-left: 0.26em;
 }
 
-.intro-phrase [data-letter] {
+.phrase [data-letter] {
   display: inline-block;
   /* Harf dumlari fon qirqimida kesilib qolmasin. */
   margin: -0.12em -0.05em;
@@ -563,6 +663,7 @@ button {
   left: 0;
   opacity: 0;
   pointer-events: none;
+  z-index: 20;
 }
 
 .wand i {
@@ -601,6 +702,127 @@ button {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/* ---------- Sovg‘alar ---------- */
+
+.gifts {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 11;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 36px var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: linear-gradient(transparent, rgb(4 8 26 / 0.72) 46%);
+  pointer-events: none;
+  animation: gifts-in 0.9s var(--ease) both;
+}
+
+@keyframes gifts-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.gifts-hint {
+  max-width: 30rem;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: rgb(8 14 38 / 0.78);
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.gifts-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 34rem;
+}
+
+.gift-chip,
+.gifts-links button {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.gift-chip {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  align-content: center;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 2px;
+  border-radius: 16px;
+  font-size: 0.75rem;
+}
+
+.gift-chip svg {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+.gift-chip span {
+  color: var(--text);
+}
+
+.gifts-links {
+  display: flex;
+  gap: 10px;
+}
+
+.gifts-links button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+
+.wish {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 13;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 32px));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s var(--ease);
+}
+
+.wish[data-shown="true"] {
+  opacity: 1;
+}
+
+.wish p {
+  padding: 14px 20px;
+  border: 1px solid rgb(255 217 138 / 0.7);
+  border-radius: 20px;
+  background: rgb(10 16 46 / 0.86);
+  box-shadow: 0 0 34px rgb(233 180 76 / 0.4);
+  color: var(--champagne-bright);
+  font-family: var(--display);
+  font-size: 1.25rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+[data-over-gift] {
+  cursor: pointer;
 }
 
 /* ---------- Qirollik maktubi ---------- */
@@ -660,6 +882,17 @@ button {
 
 .envelope > span {
   position: absolute;
+}
+
+.royal[data-scene="true"] .envelope > span {
+  opacity: 0;
+}
+
+.royal[data-scene="true"] .envelope {
+  animation: none;
+  background: none;
+  box-shadow: none;
+  transform: none;
 }
 
 .envelope-back,
@@ -887,10 +1120,6 @@ button {
     gap: 16px;
   }
 
-  .title h1 {
-    font-size: 3.25rem;
-  }
-
   .title p,
   .hint {
     font-size: 1rem;
@@ -904,6 +1133,13 @@ button {
   .controls button {
     font-size: 0.875rem;
   }
+.title .phrase {
+  font-size: clamp(2.6rem, 7.2vw, 3.9rem);
+}
+
+.gifts-hint {
+  font-size: 1.0625rem;
+}
 }
 
 /* ---------- Kompyuter: uch ustun ---------- */
@@ -924,17 +1160,14 @@ button {
     justify-self: end;
     max-width: 25rem;
     padding: 0;
-  }
-
-  /* Ism yon ustunga to‘liq sig‘ishi kerak: 5vw dan kattasi chetdan kesiladi. */
-  .title h1 {
-    font-size: clamp(3rem, 5vw, 6rem);
+    gap: 16px;
   }
 
   .title p {
     max-width: 19rem;
-    margin-top: 14px;
     font-size: 1.0625rem;
+    order: 0;
+    min-height: 0;
   }
 
   .portrait-box {
@@ -957,8 +1190,8 @@ button {
     gap: 10px;
   }
 
-  .controls :is(button, [data-restore], [data-save], .primary):nth-of-type(n) {
-    grid-column: auto;
+  .panel .controls button:nth-of-type(n) {
+    grid-column: 1 / -1;
   }
 
   .controls button {
@@ -975,6 +1208,18 @@ button {
   .photo-error {
     text-align: left;
   }
+  .hint {
+    justify-self: start;
+  }
+
+.title .phrase {
+  font-size: clamp(1.5rem, 2.5vw, 3.7rem);
+  text-align: left;
+}
+
+.title .phrase-row + .phrase-row {
+  font-size: 1.75em;
+}
 }
 
 /* ---------- Yotqizilgan telefon ---------- */
@@ -998,8 +1243,10 @@ button {
     grid-area: 1 / 2;
   }
 
-  .title h1 {
-    font-size: 1.875rem;
+  /* Past ekranda suzuvchi iboralar sarlavhaga tushadi yoki chetda kesiladi. */
+  .depth[data-layer="front"],
+  .depth[data-layer="back"] span {
+    display: none;
   }
 
   .panel {
@@ -1013,12 +1260,6 @@ button {
 
   .controls button {
     min-height: 54px;
-  }
-
-  .intro-phrase {
-    top: 5svh;
-    padding: 0 160px;
-    font-size: clamp(2.25rem, 15svh, 4rem);
   }
 
   .royal {
@@ -1046,11 +1287,32 @@ button {
   .royal[data-stage="reading"] {
     padding-bottom: var(--safe-bottom);
   }
+.title .phrase {
+  font-size: clamp(1.1rem, 3.3vw, 2rem);
+  text-align: left;
+}
+
+.gifts {
+  gap: 8px;
+  padding-top: 20px;
+}
+
+.gift-chip {
+  min-height: 48px;
+  padding: 4px 2px;
+}
+
+.wish p {
+  padding: 10px 16px;
+  font-size: 1.125rem;
+}
 }
 
 /* ---------- Sichqoncha bilan ---------- */
 
 @media (hover: hover) {
+  .gift-chip:hover,
+  .gifts-links button:hover,
   .controls button:hover:not(:disabled),
   .animation-controls button:hover,
   .intro-skip:hover,
@@ -1059,8 +1321,7 @@ button {
     background-color: rgb(28 42 92 / 0.86);
   }
 
-  .controls [data-magic="true"]:hover:not(:disabled),
-  .controls [data-tone="colour"]:hover:not(:disabled) {
+  .controls [data-magic="true"]:hover:not(:disabled) {
     background-color: rgb(98 73 32 / 0.86);
   }
 

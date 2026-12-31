@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { site } from "@/config/durdona";
+import { closeLetter, openLetter, UNSEAL } from "@/lib/letter";
 import { emitSparks } from "@/lib/sparks";
 
 interface Props {
   calm: boolean;
+  /** Konvert 3D sahnada zarrachalardan yasalgan: bu yerda faqat bosiladigan joy qoladi. */
+  scene: boolean;
   onBack: () => void;
 }
 
@@ -39,13 +42,14 @@ function burst(element: Element | null, count: number, speed: number) {
   });
 }
 
-export function RoyalLetter({ calm, onBack }: Props) {
+export function RoyalLetter({ calm, scene, onBack }: Props) {
   const [stage, setStage] = useState<Stage>("closed");
   const sealRef = useRef<HTMLSpanElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const paragraphs = useMemo(() => schedule(), []);
 
+  useEffect(() => closeLetter, []);
   useEffect(() => openRef.current?.focus({ preventScroll: true }), []);
 
   useEffect(() => {
@@ -77,15 +81,24 @@ export function RoyalLetter({ calm, onBack }: Props) {
       return () => clearInterval(timer);
     }
     if (stage === "glow" && !calm) burst(sealRef.current, 46, 190);
+    const [glow, opening] = scene
+      ? [UNSEAL.flap[0] * 1000, (UNSEAL.sheet - UNSEAL.flap[0]) * 1000]
+      : [950, 1500];
     const timer = window.setTimeout(
       () => setStage(stage === "glow" ? "opening" : "reading"),
-      calm ? 60 : stage === "glow" ? 950 : 1500,
+      calm ? 60 : stage === "glow" ? glow : opening,
     );
     return () => clearTimeout(timer);
-  }, [stage, calm]);
+  }, [stage, calm, scene]);
+
+  const open = () => {
+    if (stage !== "closed") return;
+    openLetter();
+    setStage("glow");
+  };
 
   return (
-    <section className="royal" data-stage={stage} aria-label={letter.address}>
+    <section className="royal" data-stage={stage} data-scene={scene} aria-label={letter.address}>
       {stage !== "reading" && (
         <div className="envelope-wrap">
           <button
@@ -94,7 +107,7 @@ export function RoyalLetter({ calm, onBack }: Props) {
             ref={openRef}
             aria-label={`${letter.address}. ${letter.open}`}
             aria-disabled={stage !== "closed"}
-            onClick={() => setStage((now) => (now === "closed" ? "glow" : now))}
+            onClick={open}
           >
             <span className="envelope-back" />
             <span className="envelope-paper" />

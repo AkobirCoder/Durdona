@@ -16,6 +16,7 @@ interface Props {
   onPhoto: (file: File) => Promise<void>;
   onRestore: () => Promise<void>;
   onSave: () => Promise<void>;
+  onGifts: () => void;
   onLetter: () => void;
 }
 
@@ -30,7 +31,7 @@ const saveLabels: Record<SaveState, string> = {
 };
 
 export function Controls(props: Props) {
-  const { ready, tone, onTone, magic, onMagic, ownPhoto, onPhoto, onRestore, onSave, onLetter } = props;
+  const { ready, tone, onTone, magic, onMagic, ownPhoto, onPhoto, onRestore, onSave, onGifts, onLetter } = props;
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [loading, setLoading] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -120,7 +121,13 @@ export function Controls(props: Props) {
         </Icon>
         <span aria-live="polite">{saveLabels[saveState]}</span>
       </button>
-      <button type="button" className="primary" onClick={onLetter}>
+      <button type="button" className="primary" data-gifts onClick={onGifts}>
+        <Icon>
+          <path d="M4 9h16v4H4ZM5.5 13h13v7.5h-13ZM12 9v11.5M12 9C8 9 6.5 3.5 9.5 3.5 11.5 3.5 12 9 12 9s.5-5.5 2.5-5.5C17.5 3.5 16 9 12 9Z" />
+        </Icon>
+        <span>{buttons.gifts}</span>
+      </button>
+      <button type="button" className="primary" data-letter-open onClick={onLetter}>
         <Icon>
           <rect x="3.5" y="6" width="17" height="12.5" rx="2" />
           <path d="m4 7.5 8 6 8-6" />

@@ -83,7 +83,7 @@ export class PortraitEngine {
   private isActive = new Uint8Array(0);
   private active: number[] = [];
 
-  private mode: Tone = "mono";
+  private mode: Tone = "colour";
   private revealed = false;
   private paused = false;
   private destroyed = false;
@@ -566,7 +566,7 @@ export class PortraitEngine {
       const marginY = (lineHeight * (grow - 1)) / 2 + 2;
       left = Math.min(left, word.x, word.x + dx - marginX);
       top = Math.min(top, word.y, word.y + dy - marginY);
-      right = Math.max(right, word.x + word.w, word.x + word.w + dx + marginX);
+      right = Math.max(right, word.x + word.cell, word.x + word.w + dx + marginX);
       bottom = Math.max(bottom, word.y + lineHeight, word.y + lineHeight + dy + marginY);
 
       if (this.appear[i] === 1 && this.tone[i] === wantedTone && goal === 0 && this.heat[i] < 0.004) {
@@ -597,7 +597,7 @@ export class PortraitEngine {
     // 3. Harakatdagi so‘zlarni o‘z joyidan ko‘tarib chizish
     for (const i of this.active) {
       const word = layout.words[i];
-      ctx.clearRect(word.x, word.y, word.w, word.h);
+      ctx.clearRect(word.x, word.y, word.cell, word.h);
       // Ostki surat joyida qoladi, faqat harflar uchadi; so‘z yetib kelganda u ham yorishadi.
       const settledness = clamp01(this.appear[i] * 2 - 1);
       if (settledness <= 0) continue;
@@ -647,7 +647,7 @@ export class PortraitEngine {
       for (const i of settled) {
         const word = layout.words[i];
         const { h } = word;
-        base.ctx.clearRect(word.x, word.y, word.w, h);
+        base.ctx.clearRect(word.x, word.y, word.cell, h);
         drawUnderlay(base.ctx, underlays[this.mode], word, h);
         base.ctx.drawImage(layer, word.x, word.y, word.w, h, word.x, word.y, word.w, h);
         this.heat[i] = 0;
@@ -726,9 +726,9 @@ export class PortraitEngine {
 function drawUnderlay(
   ctx: Context2D,
   underlay: HTMLCanvasElement,
-  word: { x: number; y: number; w: number },
+  word: { x: number; y: number; cell: number },
   h: number,
 ) {
   const s = UNDERLAY_SCALE;
-  ctx.drawImage(underlay, word.x * s, word.y * s, word.w * s, h * s, word.x, word.y, word.w, h);
+  ctx.drawImage(underlay, word.x * s, word.y * s, word.cell * s, h * s, word.x, word.y, word.cell, h);
 }

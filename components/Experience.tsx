@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { site } from "@/config/durdona";
 import { endIntro, hold, resetIntro, startIntro, type Phase } from "@/lib/director";
+import { ENVELOPE_SPOT, giftAt, openGift, resetGifts } from "@/lib/gifts";
+import { closeLetter } from "@/lib/letter";
 import { armMusic } from "@/lib/music";
 import type { Tone } from "@/lib/portrait/layers";
 import { saveImage } from "@/lib/saveImage";
@@ -11,27 +13,34 @@ import { trackPointer } from "@/lib/sceneInput";
 import { useCapabilities } from "@/lib/useCapabilities";
 import { AnimationControls } from "./AnimationControls";
 import { Controls } from "./Controls";
+import { GiftsView } from "./GiftsView";
+import { GiftWish } from "./GiftWish";
 import { LoveLetterPortrait, type PortraitHandle } from "./LoveLetterPortrait";
 import { NewYearIntro } from "./NewYearIntro";
 import { RoyalLetter } from "./RoyalLetter";
 import { SceneBoundary } from "./SceneBoundary";
 import { SparkLayer } from "./SparkLayer";
+import { Title } from "./Title";
 
 const WinterScene = dynamic(() => import("./scene/WinterScene"), { ssr: false });
 
 /** Sahna shu vaqtda ham chizilmasa, kirish uni kutmasdan boshlanadi. */
 const SCENE_WAIT = 2500;
+/** Shu elementlar ustida bosish sahnadagi sovg‘aga o‘tmaydi. */
+const NOT_SCENE = "button, a, input, dialog, .portrait-canvas";
 
 export function Experience() {
   const capabilities = useCapabilities();
   const [phase, setPhase] = useState<Phase>("intro");
-  const [tone, setTone] = useState<Tone>("mono");
+  const [tone, setTone] = useState<Tone>("colour");
   const [magic, setMagic] = useState(false);
   const [paused, setPaused] = useState(false);
   const [ownPhoto, setOwnPhoto] = useState(false);
   const [phraseCount, setPhraseCount] = useState(0);
   const [touched, setTouched] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
+  const [run, setRun] = useState(0);
+  const mainRef = useRef<HTMLElement>(null);
   const portraitRef = useRef<PortraitHandle>(null);
 
   const hasScene = capabilities.webgl && !sceneFailed;
@@ -61,6 +70,28 @@ export function Experience() {
     return () => clearTimeout(timer);
   }, [capabilities.ready, hasScene]);
 
+  // Sovg‘alar uch o‘lchamli sahnada turadi: bosilgan nuqta ularning ekrandagi o‘rni bilan solishtiriladi.
+  useEffect(() => {
+    if (phase !== "portrait" && phase !== "gifts") return;
+    const main = mainRef.current;
+    const pick = (event: MouseEvent) =>
+      event.target instanceof Element && event.target.closest(NOT_SCENE) ? -1 : giftAt(event.clientX, event.clientY);
+    const click = (event: MouseEvent) => {
+      const gift = pick(event);
+      if (gift === ENVELOPE_SPOT) setPhase("letter");
+      else if (gift >= 0) openGift(gift);
+      if (gift >= 0) setPaused(false);
+    };
+    const hover = (event: MouseEvent) => main?.toggleAttribute("data-over-gift", pick(event) >= 0);
+    window.addEventListener("click", click);
+    window.addEventListener("mousemove", hover);
+    return () => {
+      window.removeEventListener("click", click);
+      window.removeEventListener("mousemove", hover);
+      main?.removeAttribute("data-over-gift");
+    };
+  }, [phase]);
+
   const showPortrait = useCallback(() => {
     endIntro();
     setPhase("portrait");
@@ -71,9 +102,17 @@ export function Experience() {
   const replay = () => {
     setPaused(false);
     setMagic(false);
+    setRun((count) => count + 1);
+    resetGifts();
+    closeLetter();
     resetIntro();
     startIntro();
     setPhase("intro");
+  };
+
+  const showLetter = () => {
+    setPaused(false);
+    setPhase("letter");
   };
 
   const portrait = () => {
@@ -99,7 +138,7 @@ export function Experience() {
   };
 
   return (
-    <main className="experience" data-phase={phase} data-paused={paused} data-scene={hasScene}>
+    <main className="experience" ref={mainRef} data-phase={phase} data-paused={paused} data-scene={hasScene}>
       <div className="night" aria-hidden="true">
         <i className="moon" />
         <i className="snowfall" />
@@ -122,7 +161,7 @@ export function Experience() {
 
       <div className="stage" inert={phase !== "portrait"}>
         <header className="title">
-          <h1>{site.name}</h1>
+          <Title visible={phase === "portrait"} run={run} calm={capabilities.reducedMotion} />
           <p data-shown={phraseCount > 0}>
             {site.portrait.subtitle.replace("{count}", String(phraseCount))}
           </p>
@@ -160,13 +199,27 @@ export function Experience() {
             onPhoto={pickPhoto}
             onRestore={restorePhoto}
             onSave={save}
-            onLetter={() => setPhase("letter")}
+            onGifts={() => setPhase("gifts")}
+            onLetter={showLetter}
           />
         </div>
       </div>
 
       {phase === "intro" && <NewYearIntro calm={capabilities.reducedMotion} onDone={showPortrait} />}
-      {phase === "letter" && <RoyalLetter calm={capabilities.reducedMotion} onBack={showPortrait} />}
+      {phase === "gifts" && (
+        <GiftsView
+          onOpen={(gift) => {
+            setPaused(false);
+            openGift(gift);
+          }}
+          onLetter={showLetter}
+          onBack={showPortrait}
+        />
+      )}
+      {(phase === "gifts" || phase === "portrait") && <GiftWish />}
+      {phase === "letter" && (
+        <RoyalLetter calm={capabilities.reducedMotion} scene={hasScene} onBack={showPortrait} />
+      )}
       <AnimationControls paused={paused} onPause={setPaused} onReplay={replay} />
       <SparkLayer />
     </main>

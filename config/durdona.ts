@@ -14,9 +14,9 @@ export const site = {
   /** Portret surati: public papkasidagi fayl. */
   photo: "/durdona-2027.jpg",
   /** Suratning ko‘rinadigan qismi (0–1 oralig‘ida). */
-  photoCrop: { x: 0.04, y: 0.1, width: 0.9, height: 0.66 },
+  photoCrop: { x: 0.1, y: 0.1, width: 0.76, height: 0.56 },
   /** Kesilgan suratda yuz atrofidagi yorug‘ qism: undan tashqarisi tunga singib ketadi. */
-  photoFocus: { x: 0.48, y: 0.52, radiusX: 0.46, radiusY: 0.56, softness: 0.42 },
+  photoFocus: { x: 0.48, y: 0.52, radiusX: 0.54, radiusY: 0.62, softness: 0.36 },
 
   music: {
     /** Birinchisi ochilmasa, keyingisi sinab ko‘riladi. */
@@ -55,6 +55,7 @@ export const site = {
     saving: "Tayyorlanmoqda…",
     saved: "Tayyor",
     saveError: "Saqlanmadi, qayta urinib ko‘ring",
+    gifts: "Sovg‘alarni ochish",
     letter: "Qirollik maktubi",
     back: "Portretga qaytish",
     musicOn: "Musiqani yoqish",
@@ -62,6 +63,19 @@ export const site = {
     play: "Harakatni davom ettirish",
     pause: "Harakatni to‘xtatish",
     replay: "Boshidan ko‘rish",
+  },
+
+  gifts: {
+    hint: "Sovg‘ani bosing: har birida bitta tilak bor",
+    noun: "sovg‘a",
+    /** Tartibi sahnadagi qutilar tartibi bilan bir xil bo‘lsin (lib/shapes/gifts.ts). */
+    items: [
+      { name: "Qizil", colour: "#ff6b74", wish: "Yuzingdan tabassum arimasin!" },
+      { name: "Oltin", colour: "#ffd267", wish: "Har kuning quyoshdek charaqlasin!" },
+      { name: "Zumrad", colour: "#4fe3a0", wish: "Sog‘liging mustahkam bo‘lsin!" },
+      { name: "Kumush", colour: "#dfe8ff", wish: "Orzularing birin-ketin ushalsin!" },
+      { name: "Ko‘k", colour: "#7fb0ff", wish: "Yo‘ling doim oq va yorug‘ bo‘lsin!" },
+    ],
   },
 
   letter: {

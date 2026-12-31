@@ -9,7 +9,7 @@ import { ChristmasTree } from "./ChristmasTree";
 import { Landscape } from "./Landscape";
 import { SantaSleigh } from "./SantaSleigh";
 import { SnowParticles } from "./SnowParticles";
-import { FOV, setMood, step, tickStars } from "./shared";
+import { ENVELOPE, FOV, setMood, step, tickStars, TREE } from "./shared";
 
 interface Props {
   phase: Phase;
@@ -22,6 +22,8 @@ interface Props {
 const START = { at: new Vector3(0, 2.6, 13), look: new Vector3(0, 7.2, 0) };
 const at = new Vector3();
 const look = new Vector3();
+const offset = new Vector3();
+const envelope = new Vector3().addVectors(new Vector3(...TREE), new Vector3(...ENVELOPE));
 
 /** Kamera, umumiy vaqt va yorug‘lik: har kadrda birinchi bo‘lib shu ishlaydi. */
 function Director({ phase, calm, onReady }: Omit<Props, "light" | "onFail">) {
@@ -35,13 +37,20 @@ function Director({ phase, calm, onReady }: Omit<Props, "light" | "onFail">) {
     const back = narrow ? 12.4 : 10;
 
     if (phase === "letter") {
-      at.set(narrow ? 0.95 : 1.5, 0.3, narrow ? 6.2 : 4.6);
-      look.set(narrow ? 0.7 : 0.6, 0.1, -1);
+      // Konvert ro‘parasi: u kadr o‘rtasidan sal pastda ochiladi.
+      at.copy(envelope).add(offset.set(0, 0.3, narrow ? 4.2 : 3.3));
+      look.copy(envelope).add(offset.set(0, 0.22, 0));
     } else if (phase === "portrait") {
-      at.set(aspect > 1.1 ? 3.6 : 0, 1.3, back);
-      look.set(aspect > 1.1 ? 3.2 : 0, 1.3, 0);
+      // Keng ekranda archa chapda, o‘rmondagi ikkinchisi o‘ngda qoladi, o‘rtasi portretniki.
+      const side = aspect > 1.1 ? Math.min(5.65, aspect * 3.18) : 0;
+      at.set(side, 1.3, back);
+      look.set(side, 1.3, 0);
+    } else if (phase === "gifts") {
+      const distance = Math.min(17, Math.max(8.2, 6.9 / aspect));
+      at.set(-0.05, 0.9, distance);
+      look.set(-0.05, narrow ? -0.3 : -0.25, -0.6);
     } else {
-      const p = calm ? 1 : progress([3.5, 12.5]);
+      const p = calm ? 1 : progress([2, 9.5]);
       const ease = p * p * (3 - 2 * p);
       at.set(0, 1.2, narrow ? back : back + 0.6).lerpVectors(START.at, at, ease);
       look.set(0, 2.05, 0).lerpVectors(START.look, look, ease);
@@ -68,10 +77,10 @@ function Director({ phase, calm, onReady }: Omit<Props, "light" | "onFail">) {
     camera.lookAt(state.look);
 
     const dawn = calm ? 1 : progress(INTRO.sky);
-    const dim = phase === "portrait" ? 0.55 : phase === "letter" ? 0.75 : 0.6 + 0.4 * dawn;
+    const dim = phase === "portrait" ? 0.82 : phase === "letter" ? 0.88 : 0.7 + 0.3 * dawn;
     state.dim = MathUtils.damp(state.dim, dim, 2.2, dt);
     state.dawn = MathUtils.damp(state.dawn, dawn, 2.2, dt);
-    state.lit = MathUtils.damp(state.lit, calm ? 1 : progress(INTRO.tree), 4, dt);
+    state.lit = MathUtils.damp(state.lit, calm ? 1 : progress(INTRO.lights), 4, dt);
     setMood(state.dawn, state.lit, aspect);
     tickStars(calm ? 0 : dt, size.height, viewport.dpr, state.dim);
 

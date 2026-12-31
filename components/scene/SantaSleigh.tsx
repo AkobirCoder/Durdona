@@ -75,7 +75,7 @@ interface Props {
 export function SantaSleigh({ calm, light }: Props) {
   const sleigh = useRef<Group>(null);
   const trail = useRef<Points>(null);
-  const flight = useRef({ build: calm ? 1 : 0, overSince: -1, next: 0, debt: 0 });
+  const flight = useRef({ build: calm ? 1 : 0, clock: 0, overSince: -1, next: 0, debt: 0 });
   const geometry = useMemo(() => buildSleigh(light), [light]);
   const dust = useMemo(createTrail, []);
 
@@ -101,11 +101,15 @@ export function SantaSleigh({ calm, light }: Props) {
       return;
     }
 
-    const t = introTime();
+    // Kirish parvoz tugamasidan yakunlansa, chana yo‘lini oxirigacha uchib o‘tadi.
+    const intro = introTime();
+    const flying = state.clock > INTRO.sleighFlight[0] && state.clock < INTRO.sleighFlight[1];
+    const t = intro >= INTRO.end && flying ? state.clock + Math.min(delta, 0.05) : intro;
+    state.clock = t;
     let u = 0;
     let path = INTRO_PATH;
     let scale = 0.74 * Math.max(0.6, narrow);
-    if (t < INTRO.end) {
+    if (t < INTRO.sleighFlight[1]) {
       state.overSince = -1;
       const p = progress(INTRO.sleighFlight, t);
       // Yumshoq qo‘zg‘aladi, kadr oldida sekin suzadi, keyin tezlashib uzoqlashadi.
@@ -159,7 +163,7 @@ export function SantaSleigh({ calm, light }: Props) {
   return (
     <>
       <group ref={sleigh} rotation-order="YZX">
-        <StarPoints geometry={geometry} calm={calm} size={0.05} build={() => flight.current.build} />
+        <StarPoints geometry={geometry} calm={calm} size={light ? 0.072 : 0.058} build={() => flight.current.build} />
       </group>
       <points ref={trail} geometry={dust.geometry} material={dust.material} frustumCulled={false} />
     </>

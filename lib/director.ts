@@ -3,21 +3,20 @@
  * To‘xtatish tugmasi va yashirilgan oyna shu soatni ushlab turadi.
  */
 
-/** Saytning uch holati: kirish filmi, portret va maktub. */
-export type Phase = "intro" | "portrait" | "letter";
+/** Saytning holatlari: kirish filmi, portret, sovg‘alar yoniga borish va maktub. */
+export type Phase = "intro" | "portrait" | "gifts" | "letter";
 
-/** Kirish filmining bosqichlari, soniyalarda. */
+/** Kirish filmining bosqichlari, soniyalarda. Undan keyin portret va sarlavha chiqadi. */
 export const INTRO = {
-  greeting: [
-    [0.2, 3.5],
-    [3.7, 7.6],
-  ],
-  sky: [5, 8.5],
-  sleighBuild: [6.6, 9],
-  sleighFlight: [8.8, 14.4],
-  tree: [12.4, 16],
-  phrase: [15.6, 19.2],
-  end: 21.6,
+  sky: [0.2, 3.2],
+  dust: [1.2, 3],
+  tree: [3, 7.2],
+  lights: [6.6, 10],
+  gifts: [8.6, 11.8],
+  envelope: [10.4, 12.4],
+  sleighBuild: [9.8, 12],
+  sleighFlight: [11.6, 17.2],
+  end: 16.6,
 } as const;
 
 /** Film tugagan (yoki o‘tkazib yuborilgan) paytdagi vaqt. */
